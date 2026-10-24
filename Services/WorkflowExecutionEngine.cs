@@ -1,0 +1,742 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using AdvancedSharpAdbClient;
+using Emgu.CV;
+using Hauto.Core;
+using Hauto.Model;
+using Hauto.Workflow;
+using Hauto.ViewModel;
+using Auto_LDPlayer;
+
+namespace Hauto.Services
+{
+    internal static class WorkflowExecutionEngine
+    {
+        internal static async Task<WorkflowSignal> ExecuteWorkflowStepsAsync(
+            IReadOnlyList<WorkflowStep> steps,
+            WorkflowRunContext context,
+            Func<PauseTokenSource, CancellationToken, Task<bool>> waitForScanCycle)
+        {
+            foreach (var step in steps)
+            {
+                if (context.CancellationToken.IsCancellationRequested)
+                {
+                    return WorkflowSignal.Stop;
+                }
+                switch (step)
+                {
+                    case WorkflowCommandStep commandStep:
+                        if (await ExecuteWorkflowCommandAsync(commandStep.Command, context, waitForScanCycle) && context.IsScanning)
+                        {
+                            return WorkflowSignal.ContinueLoop;
+                        }
+                        break;
+
+                    case WorkflowLoopStep loopStep:
+                        int iteration = 0;
+                        while (!context.CancellationToken.IsCancellationRequested)
+                        {
+                            if (loopStep.MaxIterations > 0 && iteration >= loopStep.MaxIterations)
+                            {
+                                break;
+                            }
+                            var signal = await ExecuteWorkflowStepsAsync(loopStep.Children, context, waitForScanCycle);
+                            iteration++;
+                            if (signal == WorkflowSignal.Break || signal == WorkflowSignal.Stop)
+                            {
+                                return signal == WorkflowSignal.Break ? WorkflowSignal.None : signal;
+                            }
+                        }
+                        if (context.CancellationToken.IsCancellationRequested)
+                        {
+                            return WorkflowSignal.Stop;
+                        }
+                        return WorkflowSignal.None;
+
+                    case WorkflowScanStep scanStep:
+                        if (!await waitForScanCycle(context.PauseToken, context.CancellationToken))
+                        {
+                            return WorkflowSignal.Stop;
+                        }
+                        using (var screenMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken))
+                        {
+                            if (screenMat == null || screenMat.IsEmpty)
+                            {
+                                if (context.CancellationToken.IsCancellationRequested || !context.RecordCaptureResult(false))
+                                {
+                                    return WorkflowSignal.Stop;
+                                }
+                                await Task.Delay(1000, context.CancellationToken);
+                                return WorkflowSignal.None;
+                            }
+                            context.RecordCaptureResult(true);
+                            context.CurrentScreen = null;
+                            context.CurrentScreenMat = screenMat;
+                            context.IsScanning = true;
+                            context.ActionExecutedInScan = false;
+                            try
+                            {
+                                foreach (var child in scanStep.Children)
+                                {
+                                    var signal = await ExecuteWorkflowStepsAsync(new[] { child }, context, waitForScanCycle);
+                                    if (signal == WorkflowSignal.ContinueLoop)
+                                    {
+                                        return WorkflowSignal.ContinueLoop;
+                                    }
+                                    if (signal == WorkflowSignal.Break || signal == WorkflowSignal.Stop)
+                                    {
+                                        return signal;
+                                    }
+                                    if (context.ActionExecutedInScan)
+                                    {
+                                        break;
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                context.CurrentScreen = null;
+                                context.CurrentScreenMat = null;
+                                context.IsScanning = false;
+                                context.ActionExecutedInScan = false;
+                            }
+                        }
+                        break;
+
+                    case WorkflowIfStep ifStep:
+                        if (await EvaluateWorkflowConditionAsync(ifStep.Condition, context))
+                        {
+                            var previousScanning = context.IsScanning;
+                            context.IsScanning = false;
+                            try
+                            {
+                                var signal = await ExecuteWorkflowStepsAsync(ifStep.Children, context, waitForScanCycle);
+                                if (signal != WorkflowSignal.None)
+                                {
+                                    return signal;
+                                }
+                            }
+                            finally
+                            {
+                                context.IsScanning = previousScanning;
+                            }
+                            if (previousScanning)
+                            {
+                                context.ActionExecutedInScan = true;
+                            }
+                        }
+                        break;
+
+                    case WorkflowBreakStep:
+                        return WorkflowSignal.Break;
+
+                    case WorkflowContinueStep:
+                        return WorkflowSignal.ContinueLoop;
+                }
+            }
+            return WorkflowSignal.None;
+        }
+
+        private static async Task<bool> ExecuteWorkflowCommandAsync(
+            WorkflowCommand command,
+            WorkflowRunContext context,
+            Func<PauseTokenSource, CancellationToken, Task<bool>> waitForScanCycle)
+        {
+            string commandName = command.Name.ToLowerInvariant();
+            return commandName switch
+            {
+                "click" or "click_image" => await ExecuteClickCommandAsync(command, context),
+                "until_click" => await ExecuteUntilClickCommandAsync(command, context, waitForScanCycle),
+                "tap" => await ExecuteTapCommandAsync(command, context),
+                "wait" or "sleep" or "random_wait" or "rand_wait" => await ExecuteWaitCommandAsync(command, context),
+                "status" => ExecuteStatusCommand(command, context),
+                "log" or "print" => ExecuteLogCommand(command, context),
+                "swipe" => await ExecuteSwipeCommandAsync(command, context),
+                "key" or "press_key" => await ExecuteKeyCommandAsync(command, context),
+                "text" or "input" => await ExecuteTextCommandAsync(command, context),
+                "restart_app" or "relaunch_app" => await ExecuteRestartAppCommandAsync(command, context),
+                "mumu_macro" or "run_macro" or "play_macro" => await ExecuteMuMuMacroCommandAsync(command, context),
+                "notify" or "telegram" or "discord" => await ExecuteNotifyCommandAsync(command, context),
+                _ => throw new WorkflowParseException(command.LineNumber, $"Unsupported command '{command.Name}'.")
+            };
+        }
+
+        private static Point ApplyHumanJitter(Point point, WorkflowCommand command, int defaultJitter = 4)
+        {
+            // Human-like tap jitter is ENABLED BY DEFAULT!
+
+            // To disable: pass jitter=0 or random=False.
+
+            // To adjust: pass jitter=N (e.g. jitter=8) or jitter_x=N, jitter_y=N.
+            if (!GetBooleanKeyword(command, "random", true))
+            {
+                return point;
+            }
+            int jitterX = (int)Math.Round(GetNumberKeyword(command, "jitter_x", GetNumberKeyword(command, "jitter", defaultJitter)));
+            int jitterY = (int)Math.Round(GetNumberKeyword(command, "jitter_y", GetNumberKeyword(command, "jitter", defaultJitter)));
+            if (jitterX <= 0 && jitterY <= 0)
+            {
+                return point;
+            }
+            return new Point(
+                point.X + Random.Shared.Next(-jitterX, jitterX + 1),
+                point.Y + Random.Shared.Next(-jitterY, jitterY + 1));
+        }
+
+        private static async Task PerformHumanClickAsync(WorkflowRunContext context, Point point, WorkflowCommand command)
+        {
+            if (context.Profile.Client == null || context.Profile.Device == null)
+            {
+                return;
+            }
+
+            // Natural human reflex delay is ENABLED BY DEFAULT (30ms - 80ms)!
+
+            // To customize: min_delay=50, max_delay=120. To disable: human_delay=False.
+            if (GetBooleanKeyword(command, "human_delay", true))
+            {
+                int minDelay = (int)Math.Round(GetNumberKeyword(command, "min_delay", 30));
+                int maxDelay = (int)Math.Round(GetNumberKeyword(command, "max_delay", 80));
+                if (maxDelay < minDelay) (minDelay, maxDelay) = (maxDelay, minDelay);
+                int reflexDelay = Random.Shared.Next(minDelay, maxDelay + 1);
+                if (reflexDelay > 0)
+                {
+                    await DelayAsync(TimeSpan.FromMilliseconds(reflexDelay), context.CancellationToken);
+                }
+            }
+            context.Profile.Client.Click(context.Profile.Device, point);
+            context.InvalidateScreen();
+        }
+
+        private static async Task<bool> ExecuteClickCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            try
+            {
+                string imageName = GetStringArgument(command, 0, "image");
+                var region = GetRegionArgument(command);
+                double percent = GetNumberKeyword(command, "percent", 0.9);
+                bool randomClick = GetBooleanKeyword(command, "random", true);
+                Point location;
+                if (context.CurrentScreenMat != null)
+                {
+                    location = ImageMatchingService.Instance.GetLocation(context.CurrentScreenMat, imageName, region, randomClick, percent, context.WorkflowName);
+                }
+                else
+                {
+                    using var ownedMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                    if (ownedMat == null || ownedMat.IsEmpty)
+                    {
+                        return false;
+                    }
+                    location = ImageMatchingService.Instance.GetLocation(ownedMat, imageName, region, randomClick, percent, context.WorkflowName);
+                }
+                if (location == Point.Empty)
+                {
+                    context.Profile.Status = $"Not found {imageName}";
+                    return false;
+                }
+
+                // Default human jitter and micro-delay
+                var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
+                context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
+                await PerformHumanClickAsync(context, actualTap, command);
+                if (TryGetPointKeyword(command, "then_tap", out var thenTap))
+                {
+                    var jitteredThen = ApplyHumanJitter(thenTap, command);
+                    context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                    await PerformHumanClickAsync(context, jitteredThen, command);
+                }
+                if (context.IsScanning)
+                {
+                    context.ActionExecutedInScan = true;
+                }
+                await DelayFromKeywordAsync(command, context, "wait");
+                return true;
+            }
+            catch (Emgu.CV.Util.CvException cvEx)
+            {
+                AppLogger.LogWarn($"OpenCV click command warning [{context.Profile.Name}]: {cvEx.Message}");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogWarn($"Click command error [{context.Profile.Name}]: {ex.Message}");
+                return false;
+            }
+        }
+
+        private static async Task<bool> ExecuteUntilClickCommandAsync(
+            WorkflowCommand command,
+            WorkflowRunContext context,
+            Func<PauseTokenSource, CancellationToken, Task<bool>> waitForScanCycle)
+        {
+            string imageName = GetStringArgument(command, 0, "image");
+            var region = GetRegionArgument(command);
+            double percent = GetNumberKeyword(command, "percent", 0.9);
+            bool randomClick = GetBooleanKeyword(command, "random", true);
+            double timeoutSeconds = GetNumberKeyword(command, "timeout", 0);
+            DateTime startTime = DateTime.UtcNow;
+
+            while (!context.CancellationToken.IsCancellationRequested)
+            {
+                if (timeoutSeconds > 0 && (DateTime.UtcNow - startTime).TotalSeconds >= timeoutSeconds)
+                {
+                    context.Profile.Status = $"until_click '{imageName}' timed out after {timeoutSeconds}s";
+                    return false;
+                }
+
+                if (!await waitForScanCycle(context.PauseToken, context.CancellationToken))
+                {
+                    return false;
+                }
+                using var screenMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                if (screenMat == null || screenMat.IsEmpty)
+                {
+                    if (context.CancellationToken.IsCancellationRequested || !context.RecordCaptureResult(false))
+                    {
+                        return false;
+                    }
+                    await Task.Delay(1000, context.CancellationToken);
+                    continue;
+                }
+                context.RecordCaptureResult(true);
+                var location = ImageMatchingService.Instance.GetLocation(screenMat, imageName, region, randomClick, percent, context.WorkflowName);
+                if (location != Point.Empty)
+                {
+                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
+                    context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
+                    await PerformHumanClickAsync(context, actualTap, command);
+                    if (context.IsScanning)
+                    {
+                        context.ActionExecutedInScan = true;
+                    }
+                    await DelayFromKeywordAsync(command, context, "wait");
+                    return true;
+                }
+                if (TryGetPointKeyword(command, "miss_tap", out var missTap))
+                {
+                    var jitteredMiss = ApplyHumanJitter(missTap, command);
+                    context.Profile.Status = $"Searching {imageName} -> Miss tap {jitteredMiss.X},{jitteredMiss.Y}";
+                    await PerformHumanClickAsync(context, jitteredMiss, command);
+                    await DelayFromKeywordAsync(command, context, "miss_wait");
+                }
+                else
+                {
+                    context.Profile.Status = $"Searching {imageName}...";
+                    await DelayFromKeywordAsync(command, context, "wait");
+                }
+            }
+            return false;
+        }
+
+        private static async Task<bool> ExecuteTapCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            Point point;
+            if (command.Arguments.Count >= 2)
+            {
+                point = new Point(
+                    (int)Math.Round(GetNumberArgument(command, 0, "x")),
+                    (int)Math.Round(GetNumberArgument(command, 1, "y")));
+            }
+            else if (command.Arguments.Count == 1 && command.Arguments[0].TryAsPoint(out var parsedPoint))
+            {
+                point = parsedPoint;
+            }
+            else if (context.LastFoundPoint.HasValue)
+            {
+                point = context.LastFoundPoint.Value;
+            }
+            else
+            {
+                throw new WorkflowParseException(command.LineNumber, "tap() requires (x, y) coordinates or must follow a successful exists() condition.");
+            }
+
+            // Human jitter applied by default (±4 px default, or custom jitter=N, or jitter=0 / random=False to disable)
+            point = ApplyHumanJitter(point, command, defaultJitter: 4);
+            context.Profile.Status = $"Tap {point.X},{point.Y}";
+            await PerformHumanClickAsync(context, point, command);
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+            await DelayFromKeywordAsync(command, context, "wait");
+            return true;
+        }
+
+        private static async Task<bool> ExecuteSwipeCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            int x1, y1, x2, y2;
+            if (command.Arguments.Count >= 4)
+            {
+                x1 = (int)Math.Round(GetNumberArgument(command, 0, "x1"));
+                y1 = (int)Math.Round(GetNumberArgument(command, 1, "y1"));
+                x2 = (int)Math.Round(GetNumberArgument(command, 2, "x2"));
+                y2 = (int)Math.Round(GetNumberArgument(command, 3, "y2"));
+            }
+            else if (command.Arguments.Count == 2 && command.Arguments[0].TryAsPoint(out var p1) && command.Arguments[1].TryAsPoint(out var p2))
+            {
+                x1 = p1.X; y1 = p1.Y;
+                x2 = p2.X; y2 = p2.Y;
+            }
+            else
+            {
+                throw new WorkflowParseException(command.LineNumber, "swipe() requires (x1, y1, x2, y2) or two points: swipe((x1,y1), (x2,y2)).");
+            }
+            if (GetBooleanKeyword(command, "random", true))
+            {
+                int jitter = (int)Math.Round(GetNumberKeyword(command, "jitter", 3));
+                if (jitter > 0)
+                {
+                    x1 += Random.Shared.Next(-jitter, jitter + 1);
+                    y1 += Random.Shared.Next(-jitter, jitter + 1);
+                    x2 += Random.Shared.Next(-jitter, jitter + 1);
+                    y2 += Random.Shared.Next(-jitter, jitter + 1);
+                }
+            }
+            long speed = (long)Math.Round(GetNumberKeyword(command, "duration", GetNumberKeyword(command, "speed", 300)));
+            context.Profile.Status = $"Swipe ({x1},{y1}) -> ({x2},{y2})";
+            if (context.Profile.Client != null && context.Profile.Device != null)
+            {
+                if (GetBooleanKeyword(command, "human_delay", true))
+                {
+                    await DelayAsync(TimeSpan.FromMilliseconds(Random.Shared.Next(25, 60)), context.CancellationToken);
+                }
+                context.Profile.Client.Swipe(context.Profile.Device, x1, y1, x2, y2, speed);
+                context.InvalidateScreen();
+            }
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+            await DelayFromKeywordAsync(command, context, "wait");
+            return true;
+        }
+
+        private static async Task<bool> ExecuteKeyCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            if (command.Arguments.Count == 0)
+            {
+                throw new WorkflowParseException(command.LineNumber, "key() requires a key name or keycode, e.g. key(\"back\").");
+            }
+            string keyParam = command.Arguments[0].Kind == WorkflowValueKind.Number
+                ? ((int)command.Arguments[0].AsNumber()).ToString(CultureInfo.InvariantCulture)
+                : command.Arguments[0].AsString().Trim().ToLowerInvariant();
+            string keyCode = keyParam switch
+            {
+                "back" => "4",
+                "home" => "3",
+                "app_switch" or "menu" or "recent" => "187",
+                "enter" => "66",
+                "del" or "backspace" => "67",
+                "tab" => "61",
+                "escape" => "111",
+                "space" => "62",
+                "volume_up" => "24",
+                "volume_down" => "25",
+                "power" => "26",
+                _ => keyParam
+            };
+            context.Profile.Status = $"Key {keyParam} ({keyCode})";
+            if (context.Profile.Client != null && context.Profile.Device != null)
+            {
+                context.Profile.Client.SendKeyEvent(context.Profile.Device, keyCode);
+                context.InvalidateScreen();
+            }
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+            await DelayFromKeywordAsync(command, context, "wait");
+            return true;
+        }
+
+        private static async Task<bool> ExecuteTextCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            if (command.Arguments.Count == 0)
+            {
+                throw new WorkflowParseException(command.LineNumber, "text() requires a text string, e.g. text(\"my_password\").");
+            }
+            string textToSend = command.Arguments[0].AsString();
+            context.Profile.Status = $"Input text: {textToSend}";
+            if (context.Profile.Client != null && context.Profile.Device != null)
+            {
+                context.Profile.Client.SendText(context.Profile.Device, textToSend);
+                context.InvalidateScreen();
+            }
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+            await DelayFromKeywordAsync(command, context, "wait");
+            return true;
+        }
+
+        private static async Task<bool> ExecuteRestartAppCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            if (command.Arguments.Count == 0)
+            {
+                throw new WorkflowParseException(command.LineNumber, "restart_app() requires a package name, e.g. restart_app(\"com.example.game\").");
+            }
+            string packageName = command.Arguments[0].AsString().Trim();
+            context.Profile.Status = $"Restarting {packageName}...";
+            if (context.Profile.Client != null && context.Profile.Device != null)
+            {
+                try
+                {
+                    var receiver = new AdvancedSharpAdbClient.ConsoleOutputReceiver();
+                    await context.Profile.Client.ExecuteRemoteCommandAsync($"am force-stop {packageName}", context.Profile.Device, receiver, context.CancellationToken);
+                    await Task.Delay(1000, context.CancellationToken);
+                    await context.Profile.Client.ExecuteRemoteCommandAsync($"monkey -p {packageName} -c android.intent.category.LAUNCHER 1", context.Profile.Device, receiver, context.CancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.LogWarn($"restart_app error [{context.Profile.Name}]: {ex.Message}");
+                }
+                context.InvalidateScreen();
+            }
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+            await DelayFromKeywordAsync(command, context, "wait", defaultSeconds: 3);
+            return true;
+        }
+
+        private static async Task<bool> ExecuteMuMuMacroCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            if (command.Arguments.Count == 0)
+            {
+                throw new WorkflowParseException(command.LineNumber, "mumu_macro() requires a macro name, e.g. mumu_macro(\"farm_gold\").");
+            }
+            string macroName = command.Arguments[0].AsString().Trim();
+            double speed = GetNumberKeyword(command, "speed", 1.0);
+            bool randomJitter = GetBooleanKeyword(command, "random", true);
+            int jitter = (int)Math.Round(GetNumberKeyword(command, "jitter", 3));
+            bool useNative = GetBooleanKeyword(command, "native", false);
+
+            bool success;
+            if (useNative && context.Profile.DeviceType == "MuMu Player")
+            {
+                context.Profile.Status = $"Running native MuMu macro: {macroName}...";
+                success = MuMuMacroService.RunMuMuMacroNative(context.Profile.Index, macroName);
+            }
+            else
+            {
+                success = await MuMuMacroService.Instance.ReplayMacroAsync(
+                    context.Profile,
+                    macroName,
+                    speed: speed,
+                    humanJitter: randomJitter,
+                    defaultJitter: jitter,
+                    cancellationToken: context.CancellationToken);
+            }
+
+            context.InvalidateScreen();
+
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+            await DelayFromKeywordAsync(command, context, "wait");
+            return success;
+        }
+
+        private static async Task<bool> ExecuteNotifyCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            string message = GetStringArgument(command, 0, "message");
+            AppLogger.LogInfo($"[{context.Profile.Name}] Notification: {message}");
+            _ = Task.Run(() => NotificationService.Instance.NotifyAsync(message, context.Profile.Name));
+            await DelayFromKeywordAsync(command, context, "wait");
+            return true;
+        }
+
+        private static async Task<bool> ExecuteWaitCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            double seconds;
+            if (command.Arguments.Count >= 2)
+            {
+                double minSec = command.Arguments[0].AsNumber();
+                double maxSec = command.Arguments[1].AsNumber();
+                if (maxSec < minSec) (minSec, maxSec) = (maxSec, minSec);
+                seconds = Math.Round(minSec + (Random.Shared.NextDouble() * (maxSec - minSec)), 2);
+                context.Profile.Status = $"Wait rand {seconds}s ({minSec}-{maxSec})";
+            }
+            else
+            {
+                seconds = GetNumberArgument(command, 0, "seconds");
+                context.Profile.Status = $"Wait {seconds}s";
+            }
+            return await DelayAsync(TimeSpan.FromSeconds(seconds), context.CancellationToken);
+        }
+
+        private static bool ExecuteStatusCommand(WorkflowCommand command, WorkflowRunContext context)
+        {
+            string status = GetStringArgument(command, 0, "status");
+            context.Profile.Status = status;
+            return true;
+        }
+
+        private static bool ExecuteLogCommand(WorkflowCommand command, WorkflowRunContext context)
+        {
+            string message = GetStringArgument(command, 0, "message");
+            AppLogger.LogInfo($"[{context.Profile.Name}] {message}");
+            context.Profile.Status = message;
+            return true;
+        }
+
+        private static async Task<bool> EvaluateWorkflowConditionAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            if (string.Equals(command.Name, "exists", StringComparison.OrdinalIgnoreCase))
+            {
+                return await EvaluateExistsAsync(command, context);
+            }
+            if (string.Equals(command.Name, "not_exists", StringComparison.OrdinalIgnoreCase))
+            {
+                return !await EvaluateExistsAsync(command, context);
+            }
+            throw new WorkflowParseException(command.LineNumber, "Only exists(...) and not_exists(...) conditions are supported.");
+        }
+
+        private static async Task<bool> EvaluateExistsAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            try
+            {
+                string imageName = GetStringArgument(command, 0, "image");
+                var region = GetRegionArgument(command);
+                double percent = GetNumberKeyword(command, "percent", 0.9);
+                Point loc;
+                if (context.CurrentScreenMat != null)
+                {
+                    loc = ImageMatchingService.Instance.GetLocation(context.CurrentScreenMat, imageName, region, false, percent, context.WorkflowName);
+                }
+                else
+                {
+                    using var ownedMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                    loc = (ownedMat != null && !ownedMat.IsEmpty)
+                        ? ImageMatchingService.Instance.GetLocation(ownedMat, imageName, region, false, percent, context.WorkflowName)
+                        : Point.Empty;
+                }
+                bool found = loc != Point.Empty;
+                if (found)
+                {
+                    context.LastFoundPoint = loc;
+                }
+                context.Profile.Status = found ? $"Found {imageName} ({loc.X},{loc.Y})" : $"Not found {imageName}";
+                return found;
+            }
+            catch (Emgu.CV.Util.CvException cvEx)
+            {
+                AppLogger.LogWarn($"OpenCV exists check warning [{context.Profile.Name}]: {cvEx.Message}");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogWarn($"Exists check error [{context.Profile.Name}]: {ex.Message}");
+                return false;
+            }
+        }
+
+        private static string GetStringArgument(WorkflowCommand command, int index, string name)
+        {
+            if (command.Arguments.Count <= index)
+            {
+                throw new WorkflowParseException(command.LineNumber, $"Command '{command.Name}' missing argument '{name}'.");
+            }
+            return command.Arguments[index].AsString();
+        }
+
+        private static double GetNumberArgument(WorkflowCommand command, int index, string name)
+        {
+            if (command.Arguments.Count <= index)
+            {
+                throw new WorkflowParseException(command.LineNumber, $"Command '{command.Name}' missing numeric argument '{name}'.");
+            }
+            return command.Arguments[index].AsNumber();
+        }
+
+        private static WorkflowSearchRegion GetRegionArgument(WorkflowCommand command)
+        {
+            if (!command.Keywords.TryGetValue("region", out var value))
+            {
+                return WorkflowSearchRegion.Auto;
+            }
+            if (value.TryAsRectangle(out var rect))
+            {
+                return WorkflowSearchRegion.Custom(rect);
+            }
+            if (value.Kind is WorkflowValueKind.String or WorkflowValueKind.Identifier)
+            {
+                string text = value.AsString().Trim().ToLowerInvariant();
+                return text switch
+                {
+                    "auto" => WorkflowSearchRegion.Auto,
+                    "full" => WorkflowSearchRegion.Full,
+                    _ => throw new WorkflowParseException(command.LineNumber, $"Invalid region mode '{value.AsString()}'. Use auto, full, or (x1, y1, x2, y2).")
+                };
+            }
+            throw new WorkflowParseException(command.LineNumber, "Region must be 'auto', 'full', or a tuple (x1, y1, x2, y2).");
+        }
+
+        private static bool TryGetPointKeyword(WorkflowCommand command, string keyword, out Point point)
+        {
+            if (command.Keywords.TryGetValue(keyword, out var value) && value.TryAsPoint(out point))
+            {
+                return true;
+            }
+            point = Point.Empty;
+            return false;
+        }
+
+        private static double GetNumberKeyword(WorkflowCommand command, string keyword, double defaultValue)
+        {
+            if (command.Keywords.TryGetValue(keyword, out var value) && value.Kind == WorkflowValueKind.Number)
+            {
+                return value.AsNumber();
+            }
+            return defaultValue;
+        }
+
+        private static bool GetBooleanKeyword(WorkflowCommand command, string keyword, bool defaultValue)
+        {
+            if (command.Keywords.TryGetValue(keyword, out var value))
+            {
+                if (value.Kind == WorkflowValueKind.Identifier)
+                {
+                    if (string.Equals(value.Text, "true", StringComparison.OrdinalIgnoreCase)) return true;
+                    if (string.Equals(value.Text, "false", StringComparison.OrdinalIgnoreCase)) return false;
+                }
+            }
+            return defaultValue;
+        }
+
+        private static async Task DelayFromKeywordAsync(WorkflowCommand command, WorkflowRunContext context, string keyword, double defaultSeconds = 0)
+        {
+            double seconds = defaultSeconds;
+            if (command.Keywords.TryGetValue(keyword, out var value) && value.Kind == WorkflowValueKind.Number)
+            {
+                seconds = value.AsNumber();
+            }
+            if (seconds > 0)
+            {
+                await DelayAsync(TimeSpan.FromSeconds(seconds), context.CancellationToken);
+            }
+        }
+
+        private static async Task<bool> DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(delay, cancellationToken);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+    }
+}

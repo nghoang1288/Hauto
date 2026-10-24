@@ -1,0 +1,1023 @@
+<Window x:Class="Hauto.Screenshot"
+
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+        xmlns:local="clr-namespace:Hauto"
+
+        mc:Ignorable="d"
+
+        Title="H-Auto Studio - Screenshot &amp; Workflow IDE"
+
+        Closing="Window_Closing"
+
+        Loaded="Window_Loaded"
+
+        Width="1580" Height="880"
+
+        MinWidth="1100" MinHeight="650"
+
+        WindowStartupLocation="Manual"
+
+        ResizeMode="CanResize"
+
+        Background="{DynamicResource BgDarkBrush}"
+
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+
+
+    <Window.CommandBindings>
+
+        <CommandBinding Command="SaveAs"
+
+                        CanExecute="SaveAsCommand_CanExecute"
+
+                        Executed="SaveAsCommand_Executed" />
+
+    </Window.CommandBindings>
+
+
+
+    <Window.InputBindings>
+
+        <KeyBinding Gesture="Ctrl+S" Command="SaveAs" />
+
+    </Window.InputBindings>
+
+
+
+    <DockPanel Background="{DynamicResource BgDarkBrush}">
+
+        <!-- ==================== TOP TOOLBAR ==================== -->
+
+        <Border DockPanel.Dock="Top"
+
+                Background="{DynamicResource SurfaceDarkBrush}"
+
+                BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                BorderThickness="0,0,0,1"
+
+                Padding="12,8">
+
+            <DockPanel LastChildFill="True">
+
+                <!-- Left Buttons -->
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                    <Button Content="💾  Save As (Ctrl+S)"
+
+                            Command="SaveAs"
+
+                            Style="{DynamicResource CyanActionButton}"
+
+                            Height="30"
+
+                            Padding="12,0"
+
+                            Margin="0,0,6,0"
+
+                            ToolTip="Lưu ảnh crop hiện tại vào thư mục workflow"/>
+
+
+
+                    <Button Content="📷  Re-Capture"
+
+                            Click="Button_Click"
+
+                            Height="30"
+
+                            Padding="12,0"
+
+                            Margin="0,0,12,0"
+
+                            ToolTip="Chụp lại màn hình giả lập"/>
+
+
+
+                    <Rectangle Width="1" Height="20" Fill="{DynamicResource BorderDarkBrush}" Margin="0,0,12,0"/>
+
+
+
+                    <!-- Cordinates Pill (Fixed Width) -->
+
+                    <Border Background="{DynamicResource CardDarkBrush}"
+
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+
+                            Padding="8,4"
+
+                            Width="125"
+
+                            Margin="0,0,8,0"
+
+                            Cursor="Hand"
+
+                            MouseLeftButtonDown="Cordinates_MouseLeftButtonDown"
+
+                            ToolTip="Click để cố định / bỏ cố định tọa độ chuột">
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                            <TextBlock Text="📌" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+
+                            <TextBlock Text="Pos: " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+
+                            <Label x:Name="Cordinates"
+
+                                   Content="X:Y"
+
+                                   FontSize="12"
+
+                                   FontWeight="SemiBold"
+
+                                   Foreground="{DynamicResource AccentCyanBrush}"
+
+                                   Padding="0"
+
+                                   VerticalAlignment="Center"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+
+
+                    <!-- Area Crop Pill (Fixed Width) -->
+
+                    <Border Background="{DynamicResource CardDarkBrush}"
+
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+
+                            Padding="8,4"
+
+                            Width="230"
+
+                            Cursor="Hand"
+                            MouseLeftButtonDown="AreaBorder_MouseLeftButtonDown"
+                            ToolTip="Double click để copy x1,y1,x2,y2 (Ctrl + Double click để copy region=(x1,y1,x2,y2))">
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                            <TextBlock Text="⛶" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+
+                            <TextBlock Text="Crop Area: " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+
+                            <Label x:Name="Area"
+
+                                   Content="X1,Y1,X2,Y2"
+
+                                   FontSize="12"
+
+                                   FontWeight="SemiBold"
+
+                                   Foreground="{DynamicResource AccentEmeraldBrush}"
+
+                                   Padding="0"
+
+                                   Cursor="Hand"
+
+                                   MouseDoubleClick="Area_MouseDoubleClick"
+
+                                   VerticalAlignment="Center"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+                    <Rectangle Width="1" Height="20" Fill="{DynamicResource BorderDarkBrush}" Margin="8,0,10,0"/>
+
+                    <!-- Zoom Controls -->
+                    <Border Background="{DynamicResource CardDarkBrush}"
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="4,2"
+                            Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="🔍" FontSize="11" Margin="4,0,4,0" VerticalAlignment="Center"/>
+
+                            <Button Content="➖"
+                                    Width="26" Height="26"
+                                    Padding="0"
+                                    Margin="0,0,2,0"
+                                    Click="ZoomOut_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Thu nhỏ (Lăn chuột xuống)"/>
+
+                            <Button x:Name="ZoomLevelBtn"
+                                    Content="Fit"
+                                    MinWidth="55" Height="26"
+                                    Padding="6,0"
+                                    Margin="0,0,2,0"
+                                    FontWeight="SemiBold"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource AccentCyanBrush}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Click="ZoomReset_Click"
+                                    ToolTip="Bấm để chuyển đổi giữa Fit (Vừa khung) và 100% (Gốc)"/>
+
+                            <Button Content="➕"
+                                    Width="26" Height="26"
+                                    Padding="0"
+                                    Margin="0,0,6,0"
+                                    Click="ZoomIn_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Phóng to (Lăn chuột lên) - Hỗ trợ tới 800% để crop icon / chấm đỏ cực nhỏ"/>
+
+                            <Button Content="Fit"
+                                    Height="24" Padding="6,0"
+                                    Margin="0,0,2,0"
+                                    FontSize="10"
+                                    Click="ZoomReset_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Vừa khung nhìn"/>
+
+                            <Button Content="100%"
+                                    Height="24" Padding="6,0"
+                                    Margin="0,0,2,0"
+                                    FontSize="10"
+                                    Click="Zoom100_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Kích thước gốc 1:1"/>
+
+                            <Button Content="200%"
+                                    Height="24" Padding="6,0"
+                                    Margin="0,0,2,0"
+                                    FontSize="10"
+                                    Click="Zoom200_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Phóng to x2"/>
+
+                            <Button Content="400%"
+                                    Height="24" Padding="6,0"
+                                    Margin="0,0,2,0"
+                                    FontSize="10"
+                                    Click="Zoom400_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Phóng to x4 - Rất dễ crop icon nhỏ"/>
+
+                            <Button Content="800%"
+                                    Height="24" Padding="6,0"
+                                    FontSize="10"
+                                    Click="Zoom800_Click"
+                                    Style="{DynamicResource RowActionButton}"
+                                    ToolTip="Phóng to x8 - Cực đại cho dấu chấm bé"/>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+
+
+                <!-- Right Brand / Info -->
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+
+                    <TextBlock Text="💡 Bấm nút ➖ ➕ hoặc nấc % để phóng to | Chuột giữa hoặc phải để kéo rê ảnh"
+
+                               FontSize="11"
+
+                               Foreground="{DynamicResource TextMutedBrush}"
+
+                               VerticalAlignment="Center"
+
+                               Margin="0,0,8,0"/>
+
+                </StackPanel>
+
+            </DockPanel>
+
+        </Border>
+
+
+
+        <!-- ==================== MAIN WORKSPACE ==================== -->
+
+        <Grid Margin="10">
+
+            <Grid.ColumnDefinitions>
+
+                <ColumnDefinition Width="*" MinWidth="450"/>
+
+                <ColumnDefinition Width="8"/>
+
+                <ColumnDefinition Width="520" MinWidth="420" MaxWidth="850"/>
+
+            </Grid.ColumnDefinitions>
+
+
+
+            <!-- LEFT: IMAGE VIEWFINDER (WITH ZOOM & PAN SUPPORT) -->
+            <Border Grid.Column="0"
+                    x:Name="viewfinderBorder"
+                    BorderBrush="{DynamicResource BorderDarkBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Background="{DynamicResource CardDarkBrush}"
+                    ClipToBounds="True"
+                    SizeChanged="ViewfinderBorder_SizeChanged">
+                <ScrollViewer x:Name="imageScrollViewer"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              Focusable="False"
+                              MouseDown="ImageScrollViewer_MouseDown"
+                              MouseMove="ImageScrollViewer_MouseMove"
+                              MouseUp="ImageScrollViewer_MouseUp">
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Canvas Name="canDraw"
+                                Width="1280" Height="720"
+                                Background="Transparent"
+                                MouseDown="canDraw_MouseDown"
+                                MouseLeftButtonDown="canDraw_MouseLeftButtonDown">
+                            <Canvas.LayoutTransform>
+                                <ScaleTransform x:Name="canvasScaleTransform" ScaleX="1" ScaleY="1"/>
+                            </Canvas.LayoutTransform>
+                            <Image Name="image"
+                                   Width="1280" Height="720"
+                                   Stretch="Fill"
+                                   Cursor="Cross"
+                                   MouseMove="image_MouseMove"/>
+                        </Canvas>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+
+            <!-- SPLITTER -->
+
+            <GridSplitter Grid.Column="1"
+
+                          Width="8"
+
+                          HorizontalAlignment="Stretch"
+
+                          VerticalAlignment="Stretch"
+
+                          Background="Transparent"
+
+                          Cursor="SizeWE"
+
+                          ShowsPreview="True"/>
+
+
+
+            <!-- RIGHT: WORKFLOW SCRIPT STUDIO -->
+
+            <Border Grid.Column="2"
+
+                    Background="{DynamicResource SurfaceDarkBrush}"
+
+                    BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                    BorderThickness="1"
+
+                    CornerRadius="8"
+
+                    Padding="14">
+
+                <Grid>
+
+                    <Grid.RowDefinitions>
+
+                        <!-- Row 0: Workflow Selector -->
+
+                        <RowDefinition Height="Auto"/>
+
+                        <!-- Row 1: File Actions (New, Save, Delete) -->
+
+                        <RowDefinition Height="Auto"/>
+
+                        <!-- Row 2: Quick Insert Command Buttons -->
+
+                        <RowDefinition Height="Auto"/>
+
+                        <!-- Row 3: DSL Script Code Editor -->
+
+                        <RowDefinition Height="*"/>
+
+                        <!-- Row 4: DSL Cheatsheet Help -->
+
+                        <RowDefinition Height="Auto"/>
+
+                        <!-- Row 5: Status Bar -->
+
+                        <RowDefinition Height="Auto"/>
+
+                    </Grid.RowDefinitions>
+
+
+
+                    <!-- Row 0: Workflow Selection -->
+
+                    <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,10">
+
+                        <TextBlock Text="Workflow:"
+
+                                   Width="75"
+
+                                   FontWeight="SemiBold"
+
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                   VerticalAlignment="Center"/>
+
+                        <ComboBox x:Name="WorkflowNameCombo"
+
+                                  IsEditable="True"
+
+                                  Height="32"
+
+                                  VerticalContentAlignment="Center"
+
+                                  SelectionChanged="WorkflowNameCombo_SelectionChanged"/>
+
+                    </DockPanel>
+
+
+
+                    <!-- Row 1: File Operations -->
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+
+                        <TextBlock Text="File:"
+
+                                   Width="75"
+
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                   VerticalAlignment="Center"/>
+
+
+
+                        <Button Content="➕  New"
+
+                                MinWidth="85" Height="30"
+
+                                Padding="12,0"
+
+                                Margin="0,0,6,0"
+
+                                Click="WorkflowNew_Click"
+
+                                ToolTip="Tạo workflow mới"/>
+
+
+
+                        <Button Content="💾  Save"
+
+                                MinWidth="85" Height="30"
+
+                                Padding="12,0"
+
+                                Margin="0,0,6,0"
+
+                                Click="WorkflowSave_Click"
+
+                                Style="{DynamicResource EmeraldStartButton}"
+
+                                ToolTip="Kiểm tra cú pháp và lưu workflow"/>
+
+
+
+                        <Button Content="🗑  Delete"
+
+                                MinWidth="85" Height="30"
+
+                                Padding="12,0"
+
+                                Margin="0,0,6,0"
+
+                                Click="WorkflowDelete_Click"
+
+                                Style="{DynamicResource DangerStopButton}"
+
+                                ToolTip="Xóa workflow hiện tại"/>
+
+                    </StackPanel>
+
+
+
+                    <!-- Row 2: Quick Command Insert Buttons -->
+
+                    <WrapPanel Grid.Row="2" Margin="0,0,0,10">
+
+                        <TextBlock Text="Chèn lệnh:"
+
+                                   Width="75"
+
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                   VerticalAlignment="Center"
+
+                                   Margin="0,0,0,6"/>
+
+
+
+                        <Button Content="Tap (x, y)"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowInsertTap_Click"
+
+                                Style="{DynamicResource CyanActionButton}"
+
+                                ToolTip="Chèn lệnh tap với tọa độ cố định từ con trỏ chuột"/>
+
+
+
+                        <Button Content="Until Click"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowInsertUntilClick_Click"
+
+                                ToolTip="Lặp tìm và click ảnh cho tới khi hoàn tất"/>
+
+
+
+                        <Button Content="Insert Click"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowInsertClick_Click"
+
+                                ToolTip="Chèn lệnh click ảnh"/>
+
+
+
+                        <Button Content="If Exists"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowInsertIfExists_Click"
+
+                                ToolTip="Chèn khối điều kiện if exists"/>
+
+
+
+                        <Button Content="Wait (1s)"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowInsertWait_Click"
+
+                                ToolTip="Chèn lệnh chờ wait(1)"/>
+
+
+
+                        <Button Content="Loop &amp; Scan"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowInsertLoopScan_Click"
+
+                                ToolTip="Chèn khung loop: tuần hoàn"/>
+
+
+
+                        <Button Content="💡 Suggest"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowSuggest_Click"
+
+                                ToolTip="Mở danh sách gợi ý ảnh mẫu có sẵn"/>
+
+
+
+                        <Rectangle Width="1" Height="20" Fill="{DynamicResource BorderDarkBrush}" Margin="2,0,8,6" VerticalAlignment="Center"/>
+
+
+
+                        <Button Content="✨ Format"
+
+                                Height="28" Padding="12,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowFormat_Click"
+
+                                Style="{DynamicResource CyanActionButton}"
+
+                                ToolTip="Tự động căn lề thụt dòng chuẩn 4 spaces cho toàn bộ kịch bản (Ctrl+Alt+F)"/>
+
+
+
+                        <Button Content="⇥ Thụt lề"
+
+                                Height="28" Padding="10,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowIndent_Click"
+
+                                ToolTip="Thụt lề vào 4 khoảng trắng (Phím Tab)"/>
+
+
+
+                        <Button Content="⇤ Lùi lề"
+
+                                Height="28" Padding="10,0"
+
+                                Margin="0,0,6,6"
+
+                                Click="WorkflowUnindent_Click"
+
+                                ToolTip="Lùi lề ra 4 khoảng trắng (Phím Shift+Tab)"/>
+
+                    </WrapPanel>
+
+
+
+                    <!-- Row 3: DSL Script Editor Container -->
+
+                    <Border Grid.Row="3"
+
+                            Background="{DynamicResource ControlDarkBrush}"
+
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+
+                            ClipToBounds="True">
+
+                        <Grid>
+
+                            <TextBox x:Name="WorkflowEditor"
+
+                                     AcceptsReturn="True"
+
+                                     AcceptsTab="True"
+
+                                     FontFamily="Consolas, Cascadia Code, Courier New"
+
+                                     FontSize="14"
+
+                                     Background="{DynamicResource ControlDarkBrush}"
+
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+
+                                     CaretBrush="{DynamicResource AccentCyanBrush}"
+
+                                     BorderThickness="0"
+
+                                     Padding="10"
+
+                                     VerticalContentAlignment="Top"
+
+                                     HorizontalScrollBarVisibility="Auto"
+
+                                     VerticalScrollBarVisibility="Auto"
+
+                                     TextWrapping="NoWrap"
+
+                                     PreviewKeyDown="WorkflowEditor_PreviewKeyDown"
+
+                                     TextChanged="WorkflowEditor_TextChanged"
+
+                                     SelectionChanged="WorkflowEditor_SelectionChanged"/>
+
+
+
+                            <!-- Autocomplete Suggestion Popup -->
+
+                            <Popup x:Name="SuggestionPopup"
+
+                                   StaysOpen="False"
+
+                                   AllowsTransparency="True"
+
+                                   Placement="Relative"
+
+                                   PlacementTarget="{Binding ElementName=WorkflowEditor}">
+
+                                <Border Background="{DynamicResource SurfaceDarkBrush}"
+
+                                        BorderBrush="{DynamicResource AccentCyanBrush}"
+
+                                        BorderThickness="1.5"
+
+                                        CornerRadius="6"
+
+                                        MaxHeight="260"
+
+                                        Width="360"
+
+                                        Padding="3">
+
+                                    <Border.Effect>
+
+                                        <DropShadowEffect BlurRadius="12" Opacity="0.25" ShadowDepth="4" Color="#64748B"/>
+
+                                    </Border.Effect>
+
+                                    <DockPanel>
+
+                                        <Border DockPanel.Dock="Top"
+
+                                                Background="{DynamicResource CardDarkBrush}"
+
+                                                CornerRadius="4"
+
+                                                Padding="8,5"
+
+                                                Margin="0,0,0,3">
+
+                                            <DockPanel LastChildFill="True">
+
+                                                <TextBlock Text="GỢI Ý ẢNH CÓ SẴN"
+
+                                                           FontWeight="Bold"
+
+                                                           FontSize="11"
+
+                                                           Foreground="{DynamicResource AccentCyanBrush}"
+
+                                                           VerticalAlignment="Center"/>
+
+                                                <TextBlock Text="(Enter/Tab/Click để chèn)"
+
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                                           FontSize="10"
+
+                                                           HorizontalAlignment="Right"
+
+                                                           VerticalAlignment="Center"/>
+
+                                            </DockPanel>
+
+                                        </Border>
+
+                                        <ListBox x:Name="SuggestionList"
+
+                                                 Background="Transparent"
+
+                                                 BorderThickness="0"
+
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+
+                                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+
+                                                 SelectionMode="Single"
+
+                                                 MouseLeftButtonUp="SuggestionList_MouseLeftButtonUp">
+
+                                            <ListBox.ItemContainerStyle>
+
+                                                <Style TargetType="ListBoxItem">
+
+                                                    <Setter Property="Padding" Value="4"/>
+
+                                                    <Setter Property="Cursor" Value="Hand"/>
+
+                                                    <Setter Property="Template">
+
+                                                        <Setter.Value>
+
+                                                            <ControlTemplate TargetType="ListBoxItem">
+
+                                                                <Border x:Name="Bd"
+
+                                                                        Background="Transparent"
+
+                                                                        CornerRadius="4"
+
+                                                                        Padding="{TemplateBinding Padding}">
+
+                                                                    <ContentPresenter/>
+
+                                                                </Border>
+
+                                                                <ControlTemplate.Triggers>
+
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+
+                                                                    </Trigger>
+
+                                                                    <Trigger Property="IsSelected" Value="True">
+
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlPressedBrush}"/>
+
+                                                                    </Trigger>
+
+                                                                </ControlTemplate.Triggers>
+
+                                                            </ControlTemplate>
+
+                                                        </Setter.Value>
+
+                                                    </Setter>
+
+                                                </Style>
+
+                                            </ListBox.ItemContainerStyle>
+
+                                            <ListBox.ItemTemplate>
+
+                                                <DataTemplate>
+
+                                                    <Grid Margin="2,1">
+
+                                                        <Grid.ColumnDefinitions>
+
+                                                            <ColumnDefinition Width="Auto"/>
+
+                                                            <ColumnDefinition Width="*"/>
+
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <Border Width="26" Height="26"
+
+                                                                Background="{DynamicResource CardDarkBrush}"
+
+                                                                BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                                                                BorderThickness="1"
+
+                                                                CornerRadius="4"
+
+                                                                Margin="0,0,8,0">
+
+                                                            <Image Source="{Binding Thumbnail}" Width="22" Height="22" Stretch="Uniform"/>
+
+                                                        </Border>
+
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+
+                                                                <Border Background="{DynamicResource CardDarkBrush}"
+
+                                                                        BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                                                                        BorderThickness="1"
+
+                                                                        CornerRadius="3"
+
+                                                                        Padding="4,1"
+
+                                                                        Margin="0,0,6,0">
+
+                                                                    <TextBlock Text="{Binding Category}"
+
+                                                                               FontSize="10"
+
+                                                                               Foreground="{DynamicResource AccentCyanBrush}"
+
+                                                                               FontWeight="SemiBold"/>
+
+                                                                </Border>
+
+                                                                <TextBlock Text="{Binding DisplayName}"
+
+                                                                           FontWeight="SemiBold"
+
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+
+                                                                           FontSize="12"/>
+
+                                                            </StackPanel>
+
+                                                            <TextBlock Text="{Binding SnippetPreview}"
+
+                                                                       Foreground="{DynamicResource AccentCyanBrush}"
+
+                                                                       FontFamily="Consolas"
+
+                                                                       FontSize="10"
+
+                                                                       TextTrimming="CharacterEllipsis"/>
+
+                                                        </StackPanel>
+
+                                                    </Grid>
+
+                                                </DataTemplate>
+
+                                            </ListBox.ItemTemplate>
+
+                                        </ListBox>
+
+                                    </DockPanel>
+
+                                </Border>
+
+                            </Popup>
+
+                        </Grid>
+
+                    </Border>
+
+
+
+                    <!-- Row 4: Cheatsheet Card -->
+
+                    <Border Grid.Row="4"
+
+                            Background="{DynamicResource CardDarkBrush}"
+
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+
+                            Padding="10,6"
+
+                            Margin="0,8,0,6">
+
+                        <TextBlock TextWrapping="Wrap"
+
+                                   FontSize="11"
+
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                   FontFamily="Consolas"
+
+                                   Text="DSL Cú pháp: loop:, scan:, click(&quot;img&quot;, region=auto/(x1,y1,x2,y2), wait=1), until_click(...), tap(x,y,wait=1), wait(1), if exists(...):, continue, break."/>
+
+                    </Border>
+
+
+
+                    <!-- Row 5: Status -->
+
+                    <DockPanel Grid.Row="5" LastChildFill="True">
+
+                        <TextBlock x:Name="EditorCursorPos"
+
+                                   Text="Dòng 1, Cột 1 | Cấp lề 0 (0 spaces)"
+
+                                   FontSize="11"
+
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                   FontFamily="Consolas"
+
+                                   DockPanel.Dock="Right"
+
+                                   VerticalAlignment="Center"
+
+                                   Margin="0,0,8,0"/>
+
+                        <Label x:Name="WorkflowEditorStatus"
+
+                               Content="Ready"
+
+                               FontSize="12"
+
+                               Foreground="{DynamicResource AccentEmeraldBrush}"
+
+                               FontWeight="SemiBold"
+
+                               Padding="4,2"/>
+
+                    </DockPanel>
+
+                </Grid>
+
+            </Border>
+
+        </Grid>
+
+    </DockPanel>
+
+</Window>
+

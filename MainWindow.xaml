@@ -1,0 +1,1142 @@
+<Window x:Class="Hauto.MainWindow"
+
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"       
+
+        xmlns:self="clr-namespace:Hauto"
+
+        mc:Ignorable="d"
+
+        Title="H-Auto - Multi-Emulator Studio"
+
+        Height="500" Width="840"
+
+        MinWidth="680" MinHeight="360"
+
+        WindowStartupLocation="Manual"
+
+        Background="{DynamicResource BgDarkBrush}"
+
+        Foreground="{DynamicResource TextPrimaryBrush}"
+
+        Icon="/automation-icon-png-7.ico"
+
+        Closed="Window_Closed"
+
+        Closing="Window_Closing"
+
+        Loaded="Window_Loaded">
+
+
+
+    <Grid>
+
+        <Grid.RowDefinitions>
+
+            <!-- Row 0: Top KPI Dashboard & Header -->
+
+            <RowDefinition Height="Auto"/>
+
+            <!-- Row 1: Main Content Tabs -->
+
+            <RowDefinition Height="*"/>
+
+        </Grid.RowDefinitions>
+
+
+
+        <!-- ==================== TOP KPI DASHBOARD HEADER ==================== -->
+
+        <Border Grid.Row="0"
+
+                Background="{DynamicResource SurfaceDarkBrush}"
+
+                BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                BorderThickness="0,0,0,1"
+
+                Padding="10,6">
+
+            <Grid>
+
+                <Grid.ColumnDefinitions>
+
+                    <ColumnDefinition Width="Auto"/>
+
+                    <ColumnDefinition Width="*"/>
+
+                    <ColumnDefinition Width="Auto"/>
+
+                </Grid.ColumnDefinitions>
+
+
+
+                <!-- Left: App Brand & Version -->
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+
+                    <Border Width="26" Height="26"
+                            CornerRadius="6"
+                            Background="{DynamicResource BrandBadgeBgBrush}"
+                            BorderBrush="{DynamicResource BrandBadgeBorderBrush}"
+                            BorderThickness="1"
+                            Margin="0,0,8,0">
+                        <TextBlock Text="H"
+                                   FontSize="15"
+
+                                   FontWeight="Bold"
+
+                                   Foreground="{DynamicResource BrandBadgeFgBrush}"
+
+                                   HorizontalAlignment="Center"
+
+                                   VerticalAlignment="Center"/>
+
+                    </Border>
+
+                    <StackPanel VerticalAlignment="Center">
+
+                        <StackPanel Orientation="Horizontal">
+
+                            <TextBlock Text="H-AUTO"
+
+                                       FontWeight="Bold"
+
+                                       FontSize="15"
+
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                            <Border Background="{DynamicResource BrandTagBgBrush}"
+
+                                    BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                                    BorderThickness="1"
+
+                                    CornerRadius="4"
+
+                                    Margin="8,0,0,0"
+
+                                    Padding="5,1"
+
+                                    VerticalAlignment="Center">
+
+                                <TextBlock Text="STUDIO"
+
+                                           FontSize="10"
+
+                                           FontWeight="SemiBold"
+
+                                           Foreground="{DynamicResource BrandTagFgBrush}"/>
+
+                            </Border>
+
+                        </StackPanel>
+
+                        <TextBlock Text="Multi-Emulator &amp; Automation Engine"
+
+                                   FontSize="11"
+
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                   Margin="0,2,0,0"/>
+
+                    </StackPanel>
+
+                </StackPanel>
+
+
+
+                <!-- Right: 4 KPI Cards (Total, Running, Idle, Errors) + Theme Switcher Button -->
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+
+                    <!-- Total Devices Card -->
+
+                    <Border Background="{DynamicResource KpiTotalBgBrush}"
+
+                            BorderBrush="{DynamicResource KpiTotalBorderBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+                            Padding="7,3"
+                            Margin="0,0,4,0"
+
+                            Cursor="Hand"
+
+                            ToolTip="Click để lọc: Hiển thị tất cả máy">
+
+                        <Border.InputBindings>
+
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding SetFilter_CMD}" CommandParameter="All"/>
+
+                        </Border.InputBindings>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                            <TextBlock Text="⊞"
+
+                                       FontSize="11"
+                                       Foreground="{DynamicResource KpiTotalLabelBrush}"
+                                       Margin="0,0,4,0"
+
+                                       VerticalAlignment="Center"/>
+
+                            <TextBlock Text="Total:"
+
+                                       FontSize="11"
+                                       Foreground="{DynamicResource KpiTotalLabelBrush}"
+
+                                       Margin="0,0,4,0"
+
+                                       VerticalAlignment="Center"/>
+
+                            <TextBlock Text="{Binding TotalCount, FallbackValue=0}"
+
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource KpiTotalValueBrush}"
+
+                                       VerticalAlignment="Center"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+
+
+                    <!-- Running Devices Card (Pastel Mint in Light) -->
+
+                    <Border Background="{DynamicResource KpiRunBgBrush}"
+
+                            BorderBrush="{DynamicResource KpiRunBorderBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+                            Padding="7,3"
+                            Margin="0,0,4,0"
+
+                            Cursor="Hand"
+
+                            ToolTip="Click để lọc: Chỉ hiển thị các máy đang chạy">
+
+                        <Border.InputBindings>
+
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding SetFilter_CMD}" CommandParameter="Running"/>
+
+                        </Border.InputBindings>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                            <Ellipse Width="8" Height="8"
+
+                                     Fill="{DynamicResource AccentEmeraldBrush}"
+
+                                     Margin="0,0,6,0"
+
+                                     VerticalAlignment="Center"/>
+
+                            <TextBlock Text="Running:"
+
+                                       FontSize="11"
+                                       Foreground="{DynamicResource KpiRunLabelBrush}"
+
+                                       Margin="0,0,4,0"
+
+                                       VerticalAlignment="Center"/>
+
+                            <TextBlock Text="{Binding RunningCount, FallbackValue=0}"
+
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource KpiRunValueBrush}"
+
+                                       VerticalAlignment="Center"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+
+
+                    <!-- Idle Devices Card -->
+
+                    <Border Background="{DynamicResource KpiIdleBgBrush}"
+
+                            BorderBrush="{DynamicResource KpiIdleBorderBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="6"
+                            Padding="7,3"
+                            Margin="0,0,4,0"
+
+                            Cursor="Hand"
+
+                            ToolTip="Click để lọc: Chỉ hiển thị các máy đang rảnh (Idle)">
+
+                        <Border.InputBindings>
+
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding SetFilter_CMD}" CommandParameter="Idle"/>
+
+                        </Border.InputBindings>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                            <Ellipse Width="8" Height="8"
+
+                                     Fill="{DynamicResource TextMutedBrush}"
+
+                                     Margin="0,0,6,0"
+
+                                     VerticalAlignment="Center"/>
+
+                            <TextBlock Text="Idle:"
+
+                                       FontSize="11"
+                                       Foreground="{DynamicResource KpiIdleLabelBrush}"
+
+                                       Margin="0,0,4,0"
+
+                                       VerticalAlignment="Center"/>
+
+                            <TextBlock Text="{Binding IdleCount, FallbackValue=0}"
+
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource KpiIdleValueBrush}"
+
+                                       VerticalAlignment="Center"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+
+
+                    <!-- Errors Card (Pastel Rose in Light) -->
+
+                    <Border Background="{DynamicResource KpiErrorBgBrush}"
+
+                            BorderBrush="{DynamicResource KpiErrorBorderBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="8"
+
+                            Padding="12,6"
+
+                            Cursor="Hand"
+
+                            ToolTip="Click để lọc: Chỉ hiển thị các máy gặp lỗi">
+
+                        <Border.InputBindings>
+
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding SetFilter_CMD}" CommandParameter="Error"/>
+
+                        </Border.InputBindings>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                            <Ellipse Width="8" Height="8"
+
+                                     Fill="{DynamicResource AccentRoseBrush}"
+
+                                     Margin="0,0,6,0"
+
+                                     VerticalAlignment="Center"/>
+
+                            <TextBlock Text="Errors:"
+
+                                       FontSize="11"
+                                       Foreground="{DynamicResource KpiErrorLabelBrush}"
+
+                                       Margin="0,0,4,0"
+
+                                       VerticalAlignment="Center"/>
+
+                            <TextBlock Text="{Binding ErrorCount, FallbackValue=0}"
+
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource KpiErrorValueBrush}"
+
+                                       VerticalAlignment="Center"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+
+
+                    <!-- Separator -->
+                    <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderDarkBrush}" Margin="4,0"/>
+
+                    <!-- System CPU KPI Card -->
+                    <Border Background="{DynamicResource KpiTotalBgBrush}"
+                            BorderBrush="{DynamicResource KpiTotalBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="7,3"
+                            Margin="0,0,4,0"
+                            ToolTip="Tổng CPU hệ thống đang sử dụng">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="⚡"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource AccentCyanBrush}"
+                                       Margin="0,0,5,0"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="CPU:"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,4,0"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding SystemCpuText, FallbackValue='0.0%'}"
+                                       FontSize="13"
+                                       FontWeight="Bold"
+                                       FontFamily="Consolas, Segoe UI"
+                                       Foreground="{DynamicResource AccentCyanBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- System RAM KPI Card -->
+                    <Border Background="{DynamicResource KpiTotalBgBrush}"
+                            BorderBrush="{DynamicResource KpiTotalBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="7,3"
+                            Margin="0,0,4,0"
+                            ToolTip="{Binding SystemRamDetail, FallbackValue='RAM hệ thống đang sử dụng'}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="🧠"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource AccentIndigoBrush}"
+                                       Margin="0,0,5,0"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="RAM:"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,4,0"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding SystemRamPercentText, FallbackValue='0%'}"
+                                       FontSize="13"
+                                       FontWeight="Bold"
+                                       FontFamily="Consolas, Segoe UI"
+                                       Foreground="{DynamicResource AccentIndigoBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+            </Grid>
+
+        </Border>
+
+
+
+        <!-- ==================== MAIN CONTENT TABS ==================== -->
+
+        <TabControl Grid.Row="1" Background="{DynamicResource BgDarkBrush}" Margin="12,8,12,8">
+
+            <!-- TAB 1: DEVICES DASHBOARD -->
+
+            <TabItem Header="🖥  Devices Dashboard">
+
+                <Grid Margin="0,8,0,0">
+
+                    <Grid.RowDefinitions>
+
+                        <RowDefinition Height="Auto"/>
+
+                        <RowDefinition Height="*"/>
+
+                    </Grid.RowDefinitions>
+
+
+
+                    <!-- Master Control Toolbar -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource SurfaceDarkBrush}"
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="8,6"
+                            Margin="0,0,0,8">
+                        <DockPanel LastChildFill="True">
+                            <!-- Responsive Toolbar (Wraps on Narrow Screens) -->
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Script:"
+                                           VerticalAlignment="Center"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="2,2,4,2"/>
+
+                                <ComboBox ItemsSource="{Binding AvailableWorkflows}"
+                                          SelectedItem="{Binding SelectedWorkflow}"
+                                          Width="110"
+                                          Height="28"
+                                          VerticalContentAlignment="Center"
+                                          Margin="0,2,5,2"/>
+
+                                <Button Content="▶  Chạy"
+                                        Command="{Binding StartSelectedWorkflow_CMD}"
+                                        Style="{DynamicResource EmeraldStartButton}"
+                                        Height="28"
+                                        Padding="8,0"
+                                        Margin="0,2,4,2"
+                                        ToolTip="Chạy workflow cho các thiết bị được tick chọn"/>
+
+                                <Button Content="⏹  Dừng"
+                                        Command="{Binding StopAll_CMD}"
+                                        Style="{DynamicResource DangerStopButton}"
+                                        Height="28"
+                                        Padding="8,0"
+                                        Margin="0,2,4,2"
+                                        ToolTip="Dừng các thiết bị được tick chọn"/>
+
+                                <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDarkBrush}" Margin="2,2,4,2"/>
+
+                                <Button Content="🔄  Scan"
+                                        Command="{Binding ScanDevices_CMD}"
+                                        Height="28"
+                                        Padding="7,0"
+                                        Margin="0,2,4,2"
+                                        ToolTip="Quét lại toàn bộ các máy giả lập và ADB"/>
+
+                                <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDarkBrush}" Margin="2,2,4,2"/>
+
+                                <Button Content="🔤  A-Z"
+                                        Command="{Binding SortByName_CMD}"
+                                        Height="28"
+                                        Padding="6,0"
+                                        Margin="0,2,4,2"
+                                        ToolTip="Sắp xếp thiết bị tự nhiên theo tên A-Z (1, 2, 10...)"/>
+
+                                <Button Content="⚡  Trạng thái"
+                                        Command="{Binding SortByStatus_CMD}"
+                                        Height="28"
+                                        Padding="6,0"
+                                        Margin="0,2,4,2"
+                                        ToolTip="Sắp xếp theo trạng thái (máy đang bật lên trên, máy chưa bật ở dưới)"/>
+
+                                <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDarkBrush}" Margin="2,2,4,2"/>
+
+                                <Button Content="📁  Đặt nhóm"
+                                        Command="{Binding SetGroupCustom_CMD}"
+                                        Height="28"
+                                        Padding="7,0"
+                                        Margin="0,2,4,2"
+                                        ToolTip="Đặt nhóm cho các thiết bị được tick chọn"/>
+
+                                <Button Content="📤  Bỏ nhóm"
+                                        Command="{Binding RemoveFromGroup_CMD}"
+                                        Height="28"
+                                        Padding="7,0"
+                                        Margin="0,2,5,2"
+                                        ToolTip="Đưa các thiết bị được chọn về nhóm Mặc định"/>
+
+                                <TextBlock Text="Gom nhóm:"
+                                           VerticalAlignment="Center"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="3,2,4,2"/>
+
+                                <ComboBox ItemsSource="{Binding GroupByOptions}"
+                                          SelectedItem="{Binding SelectedGroupBy}"
+                                          Width="120"
+                                          Height="28"
+                                          VerticalContentAlignment="Center"
+                                          Margin="0,2,2,2"
+                                          ToolTip="Gom nhóm thiết bị theo Nhóm / Loại giả lập / Trạng thái"/>
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Device Table (Modern DataGrid) -->
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource SurfaceDarkBrush}"
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            ClipToBounds="True">
+
+                        <DataGrid x:Name="dataGrid"
+                                  Sorting="DataGrid_Sorting"
+                                  ItemsSource="{Binding Profiles}"
+                                  SelectionChanged="dataGrid_SelectionChanged"
+                                  RequestBringIntoView="DataGrid_RequestBringIntoView"
+                                  BorderThickness="0"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalContentAlignment="Stretch"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  EnableRowVirtualization="False"
+                                  VirtualizingPanel.IsVirtualizing="False"
+                                  ScrollViewer.CanContentScroll="False"
+                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                  MinColumnWidth="45">
+
+                            <DataGrid.Columns>
+
+                                <!-- Selection CheckBox Column -->
+                                <DataGridTemplateColumn Width="45" MinWidth="45" CanUserResize="False">
+                                    <DataGridTemplateColumn.Header>
+                                        <CheckBox IsChecked="{Binding DataContext.IsAllSelected, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=TwoWay}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Focusable="False"
+                                                  IsTabStop="False"
+                                                  ToolTip="Chọn / Bỏ chọn tất cả"/>
+                                    </DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Click="RowCheckBox_Click"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Focusable="False"
+                                                      IsTabStop="False"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <!-- Device Name (Tên thiết bị) -->
+                                <DataGridTemplateColumn Header="Tên thiết bị" Width="140" MinWidth="120" SortMemberPath="Name">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}"
+                                                       FontWeight="SemiBold"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       Margin="6,0"
+                                                       ToolTip="{Binding DeviceType, StringFormat='Loại: {0}'}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <!-- Group Column -->
+                                <DataGridTemplateColumn Header="Nhóm" Width="90" MinWidth="80" SortMemberPath="GroupName">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource BadgeIdleBgBrush}"
+                                                    BorderBrush="{DynamicResource BorderDarkBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Padding="6,2"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding GroupName, FallbackValue='Mặc định'}"
+                                                           FontSize="11"
+                                                           FontWeight="Medium"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <!-- Serial / Port -->
+                                <DataGridTextColumn Header="Serial / IP"
+                                                    Binding="{Binding Serial}"
+                                                    IsReadOnly="True"
+                                                    Width="140"
+                                                    MinWidth="120"/>
+
+                                <!-- Workflow Column -->
+                                <DataGridTemplateColumn Header="Workflow" Width="85" MinWidth="75">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource BadgeIdleBgBrush}"
+                                                    BorderBrush="{DynamicResource BorderDarkBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Padding="6,2"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding RunningWorkflowDisplay, FallbackValue='—'}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource AccentEmeraldBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <!-- Merged CPU / RAM Column -->
+                                <DataGridTemplateColumn Header="CPU / RAM" Width="110" MinWidth="100">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding CpuUsage, FallbackValue='—'}"
+                                                           FontFamily="Consolas, Segoe UI"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentCyanBrush}"/>
+                                                <TextBlock Text=" • "
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="2,0"/>
+                                                <TextBlock Text="{Binding RamUsage, FallbackValue='—'}"
+                                                           FontFamily="Consolas, Segoe UI"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentIndigoBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <!-- Live Status Badge (Soft Pastel in Light Mode) -->
+                                <DataGridTemplateColumn Header="Status" Width="*" MinWidth="120" SortMemberPath="Status">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding StatusBadgeBackground}"
+                                                    BorderBrush="{Binding StatusBadgeBorder}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="12"
+                                                    Padding="8,3"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    MaxWidth="400">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse Width="7" Height="7"
+                                                             Fill="{Binding StatusDotBrush}"
+                                                             Margin="0,0,6,0"
+                                                             VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding DisplayStatus}"
+                                                               Foreground="{Binding StatusBadgeForeground}"
+                                                               FontSize="11"
+                                                               FontWeight="Medium"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <!-- Quick Actions Column -->
+                                <DataGridTemplateColumn Header="Actions" Width="105" MinWidth="100" CanUserResize="False">
+
+                                    <DataGridTemplateColumn.CellTemplate>
+
+                                        <DataTemplate>
+
+                                            <Grid VerticalAlignment="Center">
+                                                <!-- Online Actions: Play, Stop, Capture -->
+                                                <StackPanel Orientation="Horizontal"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding ActiveActionsVisibility}">
+
+                                                    <!-- Play Single -->
+                                                    <Button Content="▶"
+                                                            Command="{Binding DataContext.StartProfile_CMD, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{DynamicResource RowActionButton}"
+                                                            Foreground="{DynamicResource AccentEmeraldBrush}"
+                                                            Margin="0,0,4,0"
+                                                            ToolTip="Chạy workflow cho máy này"/>
+
+                                                    <!-- Stop Single -->
+                                                    <Button Content="⏹"
+                                                            Command="{Binding DataContext.StopProfile_CMD, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{DynamicResource RowActionButton}"
+                                                            Foreground="{DynamicResource AccentRoseBrush}"
+                                                            Margin="0,0,4,0"
+                                                            ToolTip="Dừng máy này"/>
+
+                                                    <!-- Capture Single -->
+                                                    <Button Content="📷"
+                                                            Command="{Binding DataContext.Capture_CMD, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{DynamicResource RowActionButton}"
+                                                            Foreground="{DynamicResource AccentCyanBrush}"
+                                                            ToolTip="Mở Screenshot Studio cho máy này"/>
+
+                                                </StackPanel>
+
+                                                <!-- Offline Action: Bật máy -->
+                                                <Button Visibility="{Binding LaunchButtonVisibility}"
+                                                        IsEnabled="{Binding CanClickLaunch}"
+                                                        Command="{Binding DataContext.Open_CMD, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{DynamicResource ModernButton}"
+                                                        Height="22"
+                                                        Padding="6,0"
+                                                        HorizontalAlignment="Left"
+                                                        ToolTip="Khởi động máy ảo này">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding LaunchButtonIcon}" FontSize="10" Margin="0,0,3,0"/>
+                                                        <TextBlock Text="{Binding LaunchButtonText}" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AccentEmeraldBrush}"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+
+                                        </DataTemplate>
+
+                                    </DataGridTemplateColumn.CellTemplate>
+
+                                </DataGridTemplateColumn>
+
+                            </DataGrid.Columns>
+
+                            <DataGrid.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="True"
+                                                                  Background="Transparent"
+                                                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                  BorderBrush="{DynamicResource BorderDarkBrush}"
+                                                                  BorderThickness="0,0,0,1"
+                                                                  Margin="0,2,0,4">
+                                                            <Expander.Header>
+                                                                <Border Background="{DynamicResource SurfaceDarkBrush}"
+                                                                        BorderBrush="{DynamicResource BorderDarkBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="6"
+                                                                        Padding="8,4"
+                                                                        Margin="0,2">
+                                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <CheckBox Margin="0,0,8,0"
+                                                                                  VerticalAlignment="Center"
+                                                                                  IsThreeState="True"
+                                                                                  ToolTip="Tick chọn tất cả / Bỏ chọn tất cả máy trong nhóm này"
+                                                                                  Click="GroupHeaderCheckBox_Click"
+                                                                                  Loaded="GroupHeaderCheckBox_Loaded"
+                                                                                  Unloaded="GroupHeaderCheckBox_Unloaded"/>
+                                                                        <TextBlock Text="📁" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   FontWeight="Bold"
+                                                                                   FontSize="12"
+                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                   VerticalAlignment="Center"/>
+                                                                        <Border Background="{DynamicResource BadgeIdleBgBrush}"
+                                                                                BorderBrush="{DynamicResource BorderDarkBrush}"
+                                                                                BorderThickness="1"
+                                                                                CornerRadius="10"
+                                                                                Padding="6,1"
+                                                                                Margin="8,0,0,0"
+                                                                                VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding ItemCount, StringFormat='{}{0} thiết bị'}"
+                                                                                       FontSize="10"
+                                                                                       FontWeight="SemiBold"
+                                                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter />
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                            </DataGrid.GroupStyle>
+
+
+
+                            <!-- Right-click Context Menu -->
+
+                            <DataGrid.ContextMenu>
+
+                                <ContextMenu DataContext="{Binding RelativeSource={RelativeSource Mode=Self}, Path=PlacementTarget.DataContext}">
+
+                                    <MenuItem Header="☑️  Chọn tất cả máy trong nhóm này"
+                                              Command="{Binding SelectAllInGroup_CMD}"
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
+
+                                    <MenuItem Header="⬜  Bỏ chọn máy trong nhóm này"
+                                              Command="{Binding UnselectAllInGroup_CMD}"
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
+
+                                    <Separator Background="{DynamicResource BorderDarkBrush}"/>
+
+                                    <MenuItem Header="📁  Đặt tên nhóm..."
+                                              Command="{Binding SetGroupCustom_CMD}"
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
+
+                                    <MenuItem Header="📤  Cho ra khỏi nhóm (Mặc định)"
+                                              Command="{Binding RemoveFromGroup_CMD}"
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
+
+                                    <MenuItem Header="🏷️  Gán nhóm nhanh">
+                                        <MenuItem Header="Nhóm: Mặc định"
+                                                  Command="{Binding SetGroupPreset_CMD}"
+                                                  CommandParameter="Mặc định"/>
+                                        <MenuItem Header="Nhóm: Team A"
+                                                  Command="{Binding SetGroupPreset_CMD}"
+                                                  CommandParameter="Team A"/>
+                                        <MenuItem Header="Nhóm: Team B"
+                                                  Command="{Binding SetGroupPreset_CMD}"
+                                                  CommandParameter="Team B"/>
+                                        <MenuItem Header="Nhóm: Farm"
+                                                  Command="{Binding SetGroupPreset_CMD}"
+                                                  CommandParameter="Farm"/>
+                                        <MenuItem Header="Nhóm: Main"
+                                                  Command="{Binding SetGroupPreset_CMD}"
+                                                  CommandParameter="Main"/>
+                                    </MenuItem>
+
+                                    <Separator Background="{DynamicResource BorderDarkBrush}"/>
+
+                                    <MenuItem Header="🚀  Bật / Mở giả lập"
+
+                                              Command="{Binding Open_CMD}"
+
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
+
+                                    <MenuItem Header="🔄  Refresh Device"
+
+                                              Command="{Binding Refresh_CMD}"
+
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
+
+                                    <MenuItem Header="⚡  Restart ADB Server"
+
+                                              Command="{Binding RestartADB_CMD}"/>
+
+                                    <MenuItem Header="🔍  Scan Devices"
+
+                                              Command="{Binding ScanDevices_CMD}"/>
+
+                                </ContextMenu>
+
+                            </DataGrid.ContextMenu>
+
+                        </DataGrid>
+
+                    </Border>
+
+                </Grid>
+
+            </TabItem>
+
+
+
+            <!-- TAB 2: SETTINGS -->
+
+            <TabItem Header="⚙  Settings">
+
+                <Grid Margin="0,8,0,0">
+
+                    <Border Background="{DynamicResource SurfaceDarkBrush}"
+
+                            BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                            BorderThickness="1"
+
+                            CornerRadius="8"
+
+                            Padding="20"
+
+                            VerticalAlignment="Top">
+
+                        <StackPanel MaxWidth="600" HorizontalAlignment="Left">
+
+                            <TextBlock Text="Cấu hình Chung"
+
+                                       FontSize="16"
+
+                                       FontWeight="Bold"
+
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+
+                                       Margin="0,0,0,16"/>
+
+
+
+                            <!-- Theme Selection Section -->
+
+                            <TextBlock Text="Chế độ giao diện (Theme):"
+
+                                       FontSize="12"
+
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+
+                                       Margin="0,0,0,6"/>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+
+                                <Button Content="☀️  Sáng (Concept 2 - Soft Pastel)"
+
+                                        Command="{Binding ApplyTheme_CMD}"
+
+                                        CommandParameter="Light"
+
+                                        Style="{DynamicResource ModernButton}"
+
+                                        Height="32"
+
+                                        Padding="14,0"
+
+                                        Margin="0,0,8,0"
+
+                                        ToolTip="Chế độ màu sáng, tông pastel êm mắt, tối giản"/>
+
+                                <Button Content="🌙  Tối (Modern Dark)"
+
+                                        Command="{Binding ApplyTheme_CMD}"
+
+                                        CommandParameter="Dark"
+
+                                        Style="{DynamicResource ModernButton}"
+
+                                        Height="32"
+
+                                        Padding="14,0"
+
+                                        ToolTip="Chế độ tối hiện đại"/>
+
+                            </StackPanel>
+
+
+
+
+                            <!-- Ignored Devices / Blacklist Setting -->
+                            <TextBlock Text="Thiết bị bỏ qua (Blacklist IP / Serial, phân cách bằng dấu phẩy):"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,6"/>
+                            <TextBox Text="{Binding SettingData.IgnoredDevices, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     Height="32"
+                                     HorizontalAlignment="Stretch"
+                                     ToolTip="IP hoặc Serial thiết bị không muốn kết nối/hiển thị (ví dụ: 192.168.50.10)"
+                                     Margin="0,0,0,16"/>
+
+                            <!-- Performance & Auto-Recovery -->
+                            <TextBlock Text="Độ Ổn Định &amp; Treo Máy Xuyên Đêm (Auto-Recovery):"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,0,0,8"/>
+
+                            <CheckBox Content="🛡️  Tự động phục hồi khi giả lập sập / văng (Auto-Heal)"
+                                      IsChecked="{Binding SettingData.AutoRecoverOnCrash, Mode=TwoWay}"
+                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                      FontWeight="Medium"
+                                      ToolTip="Tự động khởi động lại giả lập và chạy tiếp kịch bản đang dở nếu giả lập bị crash"
+                                      Margin="0,0,0,10"/>
+
+                            <DockPanel Margin="0,0,0,16">
+                                <TextBlock Text="Chu kỳ quét lặp lại (giây, khuyên dùng 0.2 - 0.4s):"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,10,0"/>
+                                <TextBox Text="{Binding SettingData.Interval, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="80"
+                                         Height="28"
+                                         VerticalContentAlignment="Center"
+                                         HorizontalAlignment="Left"
+                                         ToolTip="Khoảng thời gian nghỉ giữa các lần quét ảnh (giảm tải CPU)"/>
+                            </DockPanel>
+
+                            <!-- Notifications (Telegram & Discord) -->
+                            <TextBlock Text="Thông Báo Từ Xa (Telegram / Discord):"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,0,0,8"/>
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Telegram Bot Token:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SettingData.TelegramBotToken, Mode=TwoWay}" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Telegram Chat ID:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SettingData.TelegramChatId, Mode=TwoWay}" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Discord Webhook URL:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SettingData.DiscordWebhookUrl, Mode=TwoWay}" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"/>
+
+                                <Button Grid.Row="3" Grid.Column="1" Content="🔔  Gửi thông báo thử nghiệm"
+                                        Command="{Binding TestNotification_CMD}"
+                                        HorizontalAlignment="Left"
+                                        Height="28"
+                                        Padding="12,0"
+                                        Margin="0,4,0,0"/>
+                            </Grid>
+
+
+
+                            <Border Background="{DynamicResource CardDarkBrush}"
+
+                                    BorderBrush="{DynamicResource BorderDarkBrush}"
+
+                                    BorderThickness="1"
+
+                                    CornerRadius="6"
+
+                                    Padding="10,6"
+
+                                    Margin="0,0,0,16">
+
+                                <TextBlock Text="{Binding CurrentAdbPath, StringFormat='Active ADB: {0}'}"
+
+                                           Foreground="{DynamicResource AccentCyanBrush}"
+
+                                           FontFamily="Consolas"
+
+                                           FontSize="11"/>
+
+                            </Border>
+
+
+
+                            <Button Content="🔄  Khởi động lại ADB Server"
+
+                                    Command="{Binding RestartADB_CMD}"
+
+                                    HorizontalAlignment="Left"
+
+                                    Height="32"
+
+                                    Padding="16,0"
+
+                                    Margin="0,4,0,0"/>
+
+                        </StackPanel>
+
+                    </Border>
+
+                </Grid>
+
+            </TabItem>
+
+        </TabControl>
+
+    </Grid>
+
+</Window>
+

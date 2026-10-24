@@ -1,0 +1,51 @@
+<Window x:Class="Hauto.GroupInputDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Đặt tên nhóm"
+        Width="380" Height="170"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{DynamicResource BgDarkBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Nhập tên nhóm cho thiết bị:"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextPrimaryBrush}"
+                   Margin="0,0,0,10"/>
+
+        <TextBox x:Name="GroupNameBox"
+                 Grid.Row="1"
+                 Height="30"
+                 VerticalContentAlignment="Center"
+                 Padding="6,0"
+                 Margin="0,0,0,16"/>
+
+        <Grid Grid.Row="2">
+            <Button Content="Bỏ khỏi nhóm"
+                    HorizontalAlignment="Left"
+                    Width="105" Height="28"
+                    Click="RemoveGroupButton_Click"
+                    ToolTip="Đưa thiết bị về nhóm Mặc định"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Hủy"
+                        IsCancel="True"
+                        Width="70" Height="28"
+                        Margin="0,0,8,0"
+                        Click="CancelButton_Click"/>
+                <Button Content="Lưu"
+                        IsDefault="True"
+                        Width="70" Height="28"
+                        Style="{DynamicResource EmeraldStartButton}"
+                        Click="OkButton_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,43 @@
+loop:
+    scan:
+        if exists("skip2", region=auto):
+            tap(1513, 52, wait=1)
+            tap(1513, 52, wait=1)
+            tap(928, 582, wait=1)
+        if exists("skiptutorial", region=auto):
+            tap(1460, 38, wait=1)
+        if exists("send", region=auto):
+            tap()
+        if exists("confirm", region=auto):
+            tap()
+        if exists("taptoclose", region=full, percent=0.7):
+            tap(wait=1) 
+        if exists("taptoretry", region=full, percent=0.7):
+            tap(wait=1) 
+        if exists("taptoclose2", region=full, percent=0.7):
+            tap(wait=1) 
+        if exists("rankup", region=full, percent=0.7):
+            tap(wait=1) 
+        if exists("viewstory", region=auto):
+            tap()
+        if exists("misssionclear", region=auto):
+            tap() 
+        if exists("donotshow", region=auto):
+            tap() 
+        if exists("reddot", region=auto, percent=0.95):
+            tap(wait=3) 
+            click("reddot", region=(4,218,218,531), percent=0.65, wait=2)
+            click("free", region=full, wait=3)
+            tap(45, 35, wait=2)
+            tap(45, 35, wait=2)
+        if exists("ready", region=auto):
+            tap(wait=1) 
+        if exists("selectteam", region=auto):
+            tap(wait=1) 
+        if exists("startquest", region=auto):
+            tap(wait=3) 
+        if exists("nextfloor", region=auto):
+            tap(wait=5) 
+            tap(1438, 836, wait=3)
+            tap(1438, 836, wait=3)
+    wait(1)
