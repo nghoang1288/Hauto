@@ -401,6 +401,41 @@ namespace Hautoo.Winapi
             return 0;
         }
 
+        private static string? ExecuteProcessWithTimeout(string fileName, string arguments, int timeoutMs = 2000)
+        {
+            if (string.IsNullOrEmpty(fileName) || !File.Exists(fileName)) return null;
+
+            try
+            {
+                var psi = new ProcessStartInfo(fileName, arguments)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var proc = Process.Start(psi);
+                if (proc == null) return null;
+
+                var outputTask = proc.StandardOutput.ReadToEndAsync();
+                var errorTask = proc.StandardError.ReadToEndAsync();
+
+                if (!proc.WaitForExit(timeoutMs))
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch { }
+                    return null;
+                }
+
+                Task.WaitAll(new[] { outputTask, errorTask }, 500);
+                return outputTask.IsCompletedSuccessfully ? outputTask.Result : null;
+            }
+            catch (Exception ex)
+            {
+                Hauto.Core.AppLogger.LogWarn($"ExecuteProcessWithTimeout failed: {ex.Message}");
+                return null;
+            }
+        }
+
         private static Dictionary<string, string> LoadMuMuPlayerNames()
         {
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -411,22 +446,10 @@ namespace Hautoo.Winapi
                 string? cliPath = FindMuMuCliPath();
                 if (!string.IsNullOrEmpty(cliPath) && File.Exists(cliPath))
                 {
-                    var psi = new ProcessStartInfo(cliPath, "info -v all")
+                    string? output = ExecuteProcessWithTimeout(cliPath, "info -v all", 2000);
+                    if (!string.IsNullOrWhiteSpace(output) && output.TrimStart().StartsWith("{"))
                     {
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit(1500);
-
-                        if (!string.IsNullOrWhiteSpace(output) && output.TrimStart().StartsWith("{"))
-                        {
-                            var jObj = JObject.Parse(output);
+                        var jObj = JObject.Parse(output);
                             foreach (var prop in jObj.Properties())
                             {
                                 string vmIdx = prop.Name;
@@ -443,29 +466,28 @@ namespace Hautoo.Winapi
                                         }
                                     }
 
-                                    if (!string.IsNullOrWhiteSpace(name))
+                                if (!string.IsNullOrWhiteSpace(name))
+                                {
+                                    result[$"idx:{vmIdx}"] = name;
+                                    if (int.TryParse(vmIdx, out int vIdx))
                                     {
-                                        result[$"idx:{vmIdx}"] = name;
-                                        if (int.TryParse(vmIdx, out int vIdx))
-                                        {
-                                            result[$"emulator-{5554 + (vIdx * 2)}"] = name;
-                                        }
+                                        result[$"emulator-{5554 + (vIdx * 2)}"] = name;
+                                    }
 
-                                        if (!string.IsNullOrWhiteSpace(adbPort))
-                                        {
-                                            result[$"127.0.0.1:{adbPort}"] = name;
-                                            result[$"localhost:{adbPort}"] = name;
-                                            result[$"port_by_idx:{vmIdx}"] = adbPort;
-                                            result[$"port_by_name:{name}"] = adbPort;
-                                        }
+                                    if (!string.IsNullOrWhiteSpace(adbPort))
+                                    {
+                                        result[$"127.0.0.1:{adbPort}"] = name;
+                                        result[$"localhost:{adbPort}"] = name;
+                                        result[$"port_by_idx:{vmIdx}"] = adbPort;
+                                        result[$"port_by_name:{name}"] = adbPort;
                                     }
                                 }
                             }
+                        }
 
-                            if (result.Count > 0)
-                            {
-                                return result;
-                            }
+                        if (result.Count > 0)
+                        {
+                            return result;
                         }
                     }
                 }
@@ -588,53 +610,41 @@ namespace Hautoo.Winapi
                 string? cliPath = FindMuMuCliPath();
                 if (!string.IsNullOrEmpty(cliPath) && File.Exists(cliPath))
                 {
-                    var psi = new ProcessStartInfo(cliPath, "info -v all")
+                    string? output = ExecuteProcessWithTimeout(cliPath, "info -v all", 2000);
+                    if (!string.IsNullOrWhiteSpace(output) && output.TrimStart().StartsWith("{"))
                     {
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit(1500);
-
-                        if (!string.IsNullOrWhiteSpace(output) && output.TrimStart().StartsWith("{"))
+                        var jObj = JObject.Parse(output);
+                        foreach (var prop in jObj.Properties())
                         {
-                            var jObj = JObject.Parse(output);
-                            foreach (var prop in jObj.Properties())
+                            if (int.TryParse(prop.Name, out int vmIdx) && prop.Value is JObject item)
                             {
-                                if (int.TryParse(prop.Name, out int vmIdx) && prop.Value is JObject item)
+                                string name = item["name"]?.ToString() ?? $"MuMu-{vmIdx}";
+                                bool isStarted = item["is_android_started"]?.ToObject<bool>() ?? false;
+                                bool isProc = item["is_process_started"]?.ToObject<bool>() ?? false;
+                                int port = 0;
+                                if (item["adb_port"] != null)
                                 {
-                                    string name = item["name"]?.ToString() ?? $"MuMu-{vmIdx}";
-                                    bool isStarted = item["is_android_started"]?.ToObject<bool>() ?? false;
-                                    bool isProc = item["is_process_started"]?.ToObject<bool>() ?? false;
-                                    int port = 0;
-                                    if (item["adb_port"] != null)
-                                    {
-                                        int.TryParse(item["adb_port"]?.ToString(), out port);
-                                    }
-                                    if (port == 0)
-                                    {
-                                        port = GetMuMuStaticAdbPort(vmIdx);
-                                    }
-
-                                    list.Add(new MuMuInstance
-                                    {
-                                        Index = vmIdx,
-                                        Name = name,
-                                        IsAndroidStarted = isStarted,
-                                        IsProcessStarted = isProc,
-                                        AdbPort = port
-                                    });
+                                    int.TryParse(item["adb_port"]?.ToString(), out port);
                                 }
+                                if (port == 0)
+                                {
+                                    port = GetMuMuStaticAdbPort(vmIdx);
+                                }
+
+                                list.Add(new MuMuInstance
+                                {
+                                    Index = vmIdx,
+                                    Name = name,
+                                    IsAndroidStarted = isStarted,
+                                    IsProcessStarted = isProc,
+                                    AdbPort = port
+                                });
                             }
-                            if (list.Count > 0)
-                            {
-                                return list.OrderBy(x => x.Index).ToList();
-                            }
+                        }
+
+                        if (list.Count > 0)
+                        {
+                            return list.OrderBy(x => x.Index).ToList();
                         }
                     }
                 }

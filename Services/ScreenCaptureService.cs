@@ -33,6 +33,19 @@ namespace Hauto.Services
                 return null;
             }
 
+            await profile.CaptureLock.WaitAsync(cancellationToken);
+            try
+            {
+                return await CaptureScreenMatCoreAsync(profile, cancellationToken);
+            }
+            finally
+            {
+                profile.CaptureLock.Release();
+            }
+        }
+
+        private static async Task<Mat?> CaptureScreenMatCoreAsync(ProfileDetail profile, CancellationToken cancellationToken)
+        {
             if (!CanCaptureProfile(profile))
             {
                 if (!string.IsNullOrWhiteSpace(profile.Serial) && await TryAutoReconnectAsync(profile, cancellationToken))
@@ -125,7 +138,7 @@ namespace Hauto.Services
             }
 
             // Fallback: use GDI+ bitmap capture and convert
-            using var fallbackBmp = await CaptureScreenAsync(profile, cancellationToken);
+            using var fallbackBmp = await CaptureScreenCoreAsync(profile, cancellationToken);
             return fallbackBmp != null ? LDPlayer.BitmapToBgrMat(fallbackBmp) : null;
         }
 
@@ -136,6 +149,19 @@ namespace Hauto.Services
                 return null;
             }
 
+            await profile.CaptureLock.WaitAsync(cancellationToken);
+            try
+            {
+                return await CaptureScreenCoreAsync(profile, cancellationToken);
+            }
+            finally
+            {
+                profile.CaptureLock.Release();
+            }
+        }
+
+        private static async Task<Bitmap?> CaptureScreenCoreAsync(ProfileDetail profile, CancellationToken cancellationToken)
+        {
             if (!CanCaptureProfile(profile))
             {
                 // Attempt auto-reconnect before failing immediately

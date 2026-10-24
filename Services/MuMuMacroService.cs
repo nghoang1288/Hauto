@@ -202,20 +202,21 @@ namespace Hauto.Services
             if (speed <= 0.05) speed = 1.0;
             double timingMultiplier = 1.0 / speed;
 
-            // Get device screen dimensions (default to standard 1600x900 if not yet queried)
+            // Get device screen dimensions (respect override size and actual orientation)
             int screenWidth = 1600;
             int screenHeight = 900;
             try
             {
                 var receiver = new AdvancedSharpAdbClient.ConsoleOutputReceiver();
                 profile.Client.ExecuteRemoteCommand("wm size", profile.Device, receiver);
-                var match = Regex.Match(receiver.ToString(), @"Physical size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
+                string wmOutput = receiver.ToString();
+                var overrideMatch = Regex.Match(wmOutput, @"Override size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
+                var physicalMatch = Regex.Match(wmOutput, @"Physical size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
+                var match = overrideMatch.Success ? overrideMatch : physicalMatch;
                 if (match.Success)
                 {
-                    int w = int.Parse(match.Groups[1].Value);
-                    int h = int.Parse(match.Groups[2].Value);
-                    screenWidth = Math.Max(w, h);
-                    screenHeight = Math.Min(w, h);
+                    screenWidth = int.Parse(match.Groups[1].Value);
+                    screenHeight = int.Parse(match.Groups[2].Value);
                 }
             }
             catch
@@ -240,8 +241,20 @@ namespace Hauto.Services
                     }
                 }
 
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+
                 if (action.HasPoint)
                 {
+                    // Do not blindly turn gesture moves/releases into discrete taps
+                    if (string.Equals(action.Type, "move_rel", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(action.Type, "up_rel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     int x = (int)Math.Round(action.NormX * screenWidth);
                     int y = (int)Math.Round(action.NormY * screenHeight);
 

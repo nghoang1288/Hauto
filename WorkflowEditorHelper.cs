@@ -61,55 +61,21 @@ namespace Hauto
         /// </summary>
 
         public static bool ValidateSyntax(string script, out string errorMessage)
-
         {
-
             if (string.IsNullOrWhiteSpace(script))
-
             {
-
                 errorMessage = string.Empty;
-
                 return true;
-
             }
 
-
-
-            try
-
+            if (!Hauto.Workflow.WorkflowAstValidator.Validate(script, workflowContext: null, out var errors))
             {
-
-                var parser = new Hauto.Workflow.PythonLikeWorkflowParser();
-
-                var result = parser.Parse(script);
-
-                errorMessage = string.Empty;
-
-                return true;
-
-            }
-
-            catch (Hauto.Workflow.WorkflowParseException ex)
-
-            {
-
-                errorMessage = $"Lỗi cú pháp tại dòng {ex.LineNumber}: {ex.Message}";
-
+                errorMessage = errors.FirstOrDefault() ?? "Lỗi cú pháp script.";
                 return false;
-
             }
 
-            catch (Exception ex)
-
-            {
-
-                errorMessage = $"Lỗi cú pháp: {ex.Message}";
-
-                return false;
-
-            }
-
+            errorMessage = string.Empty;
+            return true;
         }
 
 

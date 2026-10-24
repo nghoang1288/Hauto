@@ -38,6 +38,9 @@ namespace Hauto.ViewModel
         public delegate void ThreadAction();
         public delegate Task AsyncThreadAction();
 
+        private long _runId = 0;
+        public long CurrentRunId => Volatile.Read(ref _runId);
+
         [Newtonsoft.Json.JsonIgnore]
         public Task? _Task;
         [Newtonsoft.Json.JsonIgnore]
@@ -47,14 +50,15 @@ namespace Hauto.ViewModel
 
         public bool StopTask()
         {
-            if (_Task == null || _tokenSource == null)
+            _pauseSource?.CancelPendingPause();
+            if (_Task == null && _tokenSource == null)
             {
                 return true;
             }
 
             try
             {
-                if (!_tokenSource.IsCancellationRequested)
+                if (_tokenSource != null && !_tokenSource.IsCancellationRequested)
                 {
                     _tokenSource.Cancel();
                 }
@@ -73,6 +77,7 @@ namespace Hauto.ViewModel
 
         public async Task<bool> StopTaskAsync(int timeoutMs = 2000)
         {
+            _pauseSource?.CancelPendingPause();
             if (_Task == null || _tokenSource == null)
             {
                 return true;
@@ -134,6 +139,51 @@ namespace Hauto.ViewModel
             return StartTaskCore(action, tokenSource, pauseSource);
         }
 
+        public async Task<bool> StartTaskAsync(AsyncThreadAction action, CancellationTokenSource? tokenSource, PauseTokenSource? pauseSource, int timeoutMs = 3000)
+        {
+            if (action == null)
+            {
+                throw new ArgumentNullException(nameof(action));
+            }
+
+            if (_Task != null && !_Task.IsCompleted)
+            {
+                try
+                {
+                    _tokenSource?.Cancel();
+                    _pauseSource?.CancelPendingPause();
+                    var completedTask = await Task.WhenAny(_Task, Task.Delay(timeoutMs));
+                    if (completedTask != _Task || !_Task.IsCompleted)
+                    {
+                        Hauto.Core.AppLogger.LogWarn($"StartTaskAsync: previous task {_Task.Id} did not complete within {timeoutMs}ms.");
+                        return false;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Hauto.Core.AppLogger.LogError("StartTaskAsync wait error", ex);
+                    return false;
+                }
+                _Task = null;
+            }
+
+            try
+            {
+                Interlocked.Increment(ref _runId);
+                _tokenSource = tokenSource;
+                _pauseSource = pauseSource;
+                _Task = tokenSource == null
+                    ? Task.Run(() => action())
+                    : Task.Run(() => action(), tokenSource.Token);
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private bool StartTaskCore(AsyncThreadAction action, CancellationTokenSource? tokenSource, PauseTokenSource? pauseSource)
         {
             if (_Task != null && !_Task.IsCompleted)
@@ -141,14 +191,25 @@ namespace Hauto.ViewModel
                 try
                 {
                     _tokenSource?.Cancel();
-                    _Task.Wait(500);
+                    _pauseSource?.CancelPendingPause();
+                    if (!_Task.Wait(3000))
+                    {
+                        Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait.");
+                        return false;
+                    }
                 }
-                catch { }
+                catch (AggregateException) { }
+                catch (Exception ex)
+                {
+                    Hauto.Core.AppLogger.LogError("Error waiting for previous task to cancel", ex);
+                    return false;
+                }
                 _Task = null;
             }
 
             try
             {
+                Interlocked.Increment(ref _runId);
                 _tokenSource = tokenSource;
                 _pauseSource = pauseSource;
                 _Task = tokenSource == null
@@ -212,6 +273,16 @@ namespace Hauto.ViewModel
         private readonly SemaphoreSlim _pauseRequestAsyncLock = new(1, 1);
 
         public PauseToken Token => new(this);
+
+        public void CancelPendingPause()
+        {
+            try
+            {
+                _pauseConfirmationTcs?.TrySetCanceled();
+                _resumeRequestTcs?.TrySetResult(true);
+            }
+            catch { }
+        }
 
         public async Task<bool> IsPaused(CancellationToken token = default)
         {

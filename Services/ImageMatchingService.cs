@@ -47,16 +47,11 @@ namespace Hauto.Services
 
             string cacheKey = string.IsNullOrEmpty(workflowContext) ? fileName : $"{workflowContext}/{fileName}";
 
-            if (_templateMats.TryGetValue(cacheKey, out var existingMat))
-            {
-                return existingMat;
-            }
-
             lock (_lock)
             {
-                if (_templateMats.TryGetValue(cacheKey, out var mat))
+                if (_templateMats.TryGetValue(cacheKey, out var existingMat))
                 {
-                    return mat;
+                    return existingMat.Clone();
                 }
 
                 string? filePath = ResolveImagePath(fileName, workflowContext);
@@ -67,21 +62,21 @@ namespace Hauto.Services
 
                 try
                 {
-                    mat = CvInvoke.Imread(filePath, ImreadModes.Color);
+                    var mat = CvInvoke.Imread(filePath, ImreadModes.Color);
                     if (mat.IsEmpty)
                     {
                         mat.Dispose();
                         return null;
                     }
+
+                    _templateMats[cacheKey] = mat;
+                    return mat.Clone();
                 }
                 catch (Exception ex)
                 {
                     AppLogger.LogError($"Imread failed for {filePath}", ex);
                     return null;
                 }
-
-                _templateMats[cacheKey] = mat;
-                return mat;
             }
         }
 
@@ -177,22 +172,34 @@ namespace Hauto.Services
 
             string cacheKey = string.IsNullOrEmpty(workflowContext) ? fileName : $"{workflowContext}/{fileName}";
 
-            if (_templateGrayMats.TryGetValue(cacheKey, out var existingMat))
-            {
-                return existingMat;
-            }
-
-            var colorMat = GetTemplateMat(fileName, workflowContext);
-            if (colorMat == null)
-            {
-                return null;
-            }
-
             lock (_lock)
             {
-                if (_templateGrayMats.TryGetValue(cacheKey, out var mat))
+                if (_templateGrayMats.TryGetValue(cacheKey, out var existingMat))
                 {
-                    return mat;
+                    return existingMat.Clone();
+                }
+
+                if (!_templateMats.TryGetValue(cacheKey, out var colorMat))
+                {
+                    string? filePath = ResolveImagePath(fileName, workflowContext);
+                    if (filePath == null)
+                    {
+                        return null;
+                    }
+                    try
+                    {
+                        colorMat = CvInvoke.Imread(filePath, ImreadModes.Color);
+                        if (colorMat.IsEmpty)
+                        {
+                            colorMat.Dispose();
+                            return null;
+                        }
+                        _templateMats[cacheKey] = colorMat;
+                    }
+                    catch
+                    {
+                        return null;
+                    }
                 }
 
                 var gray = new Mat();
@@ -210,7 +217,7 @@ namespace Hauto.Services
                 }
 
                 _templateGrayMats[cacheKey] = gray;
-                return gray;
+                return gray.Clone();
             }
         }
 
@@ -243,13 +250,13 @@ namespace Hauto.Services
 
         public Point GetLocation(Mat screenMat, string name, Rectangle? searchRegion, bool useSavedRegion, bool randomClick, double percent, string? workflowContext = null)
         {
-            var templateMat = GetTemplateMat(name, workflowContext);
+            using var templateMat = GetTemplateMat(name, workflowContext);
             if (templateMat == null)
             {
                 return Point.Empty;
             }
 
-            var templateGray = GetTemplateGrayMat(name, workflowContext);
+            using var templateGray = GetTemplateGrayMat(name, workflowContext);
 
             Point? imagePos = null;
             int offsetX = 0;

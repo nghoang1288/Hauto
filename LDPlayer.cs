@@ -801,6 +801,11 @@ namespace Auto_LDPlayer
                 if (isLarge)
                 {
                     lockTaken = _matchThrottle.Wait(1500);
+                    if (!lockTaken)
+                    {
+                        Hauto.Core.AppLogger.LogWarn("FindOutPoint: match throttle timeout (system overloaded). Skipping match.");
+                        return null;
+                    }
                 }
 
                 using Mat result = new Mat();

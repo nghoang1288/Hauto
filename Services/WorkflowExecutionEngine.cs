@@ -27,6 +27,14 @@ namespace Hauto.Services
                 {
                     return WorkflowSignal.Stop;
                 }
+
+                await context.PauseToken.PauseIfRequestedAsync(context.CancellationToken);
+
+                if (context.CancellationToken.IsCancellationRequested)
+                {
+                    return WorkflowSignal.Stop;
+                }
+
                 switch (step)
                 {
                     case WorkflowCommandStep commandStep:
@@ -40,22 +48,29 @@ namespace Hauto.Services
                         int iteration = 0;
                         while (!context.CancellationToken.IsCancellationRequested)
                         {
+                            await context.PauseToken.PauseIfRequestedAsync(context.CancellationToken);
+                            if (context.CancellationToken.IsCancellationRequested) break;
+
                             if (loopStep.MaxIterations > 0 && iteration >= loopStep.MaxIterations)
                             {
                                 break;
                             }
                             var signal = await ExecuteWorkflowStepsAsync(loopStep.Children, context, waitForScanCycle);
                             iteration++;
-                            if (signal == WorkflowSignal.Break || signal == WorkflowSignal.Stop)
+                            if (signal == WorkflowSignal.Break)
                             {
-                                return signal == WorkflowSignal.Break ? WorkflowSignal.None : signal;
+                                break;
+                            }
+                            if (signal == WorkflowSignal.Stop)
+                            {
+                                return WorkflowSignal.Stop;
                             }
                         }
                         if (context.CancellationToken.IsCancellationRequested)
                         {
                             return WorkflowSignal.Stop;
                         }
-                        return WorkflowSignal.None;
+                        break;
 
                     case WorkflowScanStep scanStep:
                         if (!await waitForScanCycle(context.PauseToken, context.CancellationToken))
@@ -187,15 +202,19 @@ namespace Hauto.Services
                 point.Y + Random.Shared.Next(-jitterY, jitterY + 1));
         }
 
+        private static readonly System.Text.RegularExpressions.Regex ValidPackageNameRegex =
+            new(@"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
         private static async Task PerformHumanClickAsync(WorkflowRunContext context, Point point, WorkflowCommand command)
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
             if (context.Profile.Client == null || context.Profile.Device == null)
             {
                 return;
             }
 
             // Natural human reflex delay is ENABLED BY DEFAULT (30ms - 80ms)!
-
             // To customize: min_delay=50, max_delay=120. To disable: human_delay=False.
             if (GetBooleanKeyword(command, "human_delay", true))
             {
@@ -205,9 +224,11 @@ namespace Hauto.Services
                 int reflexDelay = Random.Shared.Next(minDelay, maxDelay + 1);
                 if (reflexDelay > 0)
                 {
-                    await DelayAsync(TimeSpan.FromMilliseconds(reflexDelay), context.CancellationToken);
+                    await Task.Delay(reflexDelay, context.CancellationToken);
                 }
             }
+
+            context.CancellationToken.ThrowIfCancellationRequested();
             context.Profile.Client.Click(context.Profile.Device, point);
             context.InvalidateScreen();
         }
@@ -217,6 +238,13 @@ namespace Hauto.Services
             try
             {
                 string imageName = GetStringArgument(command, 0, "image");
+                string? templatePath = ImageMatchingService.ResolveImagePath(imageName, context.WorkflowName);
+                if (string.IsNullOrEmpty(templatePath) || !System.IO.File.Exists(templatePath))
+                {
+                    context.Profile.Status = $"Click error: Template '{imageName}' not found";
+                    return false;
+                }
+
                 var region = GetRegionArgument(command);
                 double percent = GetNumberKeyword(command, "percent", 0.9);
                 bool randomClick = GetBooleanKeyword(command, "random", true);
@@ -275,6 +303,13 @@ namespace Hauto.Services
             Func<PauseTokenSource, CancellationToken, Task<bool>> waitForScanCycle)
         {
             string imageName = GetStringArgument(command, 0, "image");
+            string? templatePath = ImageMatchingService.ResolveImagePath(imageName, context.WorkflowName);
+            if (string.IsNullOrEmpty(templatePath) || !System.IO.File.Exists(templatePath))
+            {
+                context.Profile.Status = $"until_click error: Template '{imageName}' not found";
+                return false;
+            }
+
             var region = GetRegionArgument(command);
             double percent = GetNumberKeyword(command, "percent", 0.9);
             bool randomClick = GetBooleanKeyword(command, "random", true);
@@ -461,9 +496,12 @@ namespace Hauto.Services
                 throw new WorkflowParseException(command.LineNumber, "text() requires a text string, e.g. text(\"my_password\").");
             }
             string textToSend = command.Arguments[0].AsString();
-            context.Profile.Status = $"Input text: {textToSend}";
+            bool isSecret = GetBooleanKeyword(command, "secret", false) || GetBooleanKeyword(command, "mask", false);
+            context.Profile.Status = isSecret ? "Input text: [PROTECTED]" : $"Input text: {textToSend}";
+
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
+                context.CancellationToken.ThrowIfCancellationRequested();
                 context.Profile.Client.SendText(context.Profile.Device, textToSend);
                 context.InvalidateScreen();
             }
@@ -482,9 +520,14 @@ namespace Hauto.Services
                 throw new WorkflowParseException(command.LineNumber, "restart_app() requires a package name, e.g. restart_app(\"com.example.game\").");
             }
             string packageName = command.Arguments[0].AsString().Trim();
+            if (!ValidPackageNameRegex.IsMatch(packageName))
+            {
+                throw new WorkflowParseException(command.LineNumber, $"Invalid Android package name format: '{packageName}'.");
+            }
             context.Profile.Status = $"Restarting {packageName}...";
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
+                context.CancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     var receiver = new AdvancedSharpAdbClient.ConsoleOutputReceiver();
@@ -588,26 +631,54 @@ namespace Hauto.Services
             return true;
         }
 
-        private static async Task<bool> EvaluateWorkflowConditionAsync(WorkflowCommand command, WorkflowRunContext context)
+        private enum ConditionMatchResult
         {
-            if (string.Equals(command.Name, "exists", StringComparison.OrdinalIgnoreCase))
-            {
-                return await EvaluateExistsAsync(command, context);
-            }
-            if (string.Equals(command.Name, "not_exists", StringComparison.OrdinalIgnoreCase))
-            {
-                return !await EvaluateExistsAsync(command, context);
-            }
-            throw new WorkflowParseException(command.LineNumber, "Only exists(...) and not_exists(...) conditions are supported.");
+            Found,
+            NotFound,
+            Error
         }
 
-        private static async Task<bool> EvaluateExistsAsync(WorkflowCommand command, WorkflowRunContext context)
+        private static async Task<bool> EvaluateWorkflowConditionAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            bool isNotExists = string.Equals(command.Name, "not_exists", StringComparison.OrdinalIgnoreCase);
+            bool isExists = string.Equals(command.Name, "exists", StringComparison.OrdinalIgnoreCase);
+            if (!isExists && !isNotExists)
+            {
+                throw new WorkflowParseException(command.LineNumber, "Only exists(...) and not_exists(...) conditions are supported.");
+            }
+
+            var (result, loc) = await EvaluateConditionCoreAsync(command, context);
+            if (result == ConditionMatchResult.Error)
+            {
+                return false;
+            }
+
+            if (result == ConditionMatchResult.Found)
+            {
+                context.LastFoundPoint = loc;
+                return isExists;
+            }
+            else
+            {
+                return isNotExists;
+            }
+        }
+
+        private static async Task<(ConditionMatchResult Result, Point Location)> EvaluateConditionCoreAsync(WorkflowCommand command, WorkflowRunContext context)
         {
             try
             {
                 string imageName = GetStringArgument(command, 0, "image");
                 var region = GetRegionArgument(command);
                 double percent = GetNumberKeyword(command, "percent", 0.9);
+
+                string? templatePath = ImageMatchingService.ResolveImagePath(imageName, context.WorkflowName);
+                if (string.IsNullOrEmpty(templatePath) || !System.IO.File.Exists(templatePath))
+                {
+                    context.Profile.Status = $"Template '{imageName}' not found";
+                    return (ConditionMatchResult.Error, Point.Empty);
+                }
+
                 Point loc;
                 if (context.CurrentScreenMat != null)
                 {
@@ -616,27 +687,29 @@ namespace Hauto.Services
                 else
                 {
                     using var ownedMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
-                    loc = (ownedMat != null && !ownedMat.IsEmpty)
-                        ? ImageMatchingService.Instance.GetLocation(ownedMat, imageName, region, false, percent, context.WorkflowName)
-                        : Point.Empty;
+                    if (ownedMat == null || ownedMat.IsEmpty)
+                    {
+                        context.Profile.Status = "Screen capture failed";
+                        return (ConditionMatchResult.Error, Point.Empty);
+                    }
+                    loc = ImageMatchingService.Instance.GetLocation(ownedMat, imageName, region, false, percent, context.WorkflowName);
                 }
+
                 bool found = loc != Point.Empty;
-                if (found)
-                {
-                    context.LastFoundPoint = loc;
-                }
                 context.Profile.Status = found ? $"Found {imageName} ({loc.X},{loc.Y})" : $"Not found {imageName}";
-                return found;
+                return (found ? ConditionMatchResult.Found : ConditionMatchResult.NotFound, loc);
             }
             catch (Emgu.CV.Util.CvException cvEx)
             {
-                AppLogger.LogWarn($"OpenCV exists check warning [{context.Profile.Name}]: {cvEx.Message}");
-                return false;
+                AppLogger.LogWarn($"OpenCV condition check warning [{context.Profile.Name}]: {cvEx.Message}");
+                context.Profile.Status = $"Condition check error: {cvEx.Message}";
+                return (ConditionMatchResult.Error, Point.Empty);
             }
             catch (Exception ex)
             {
-                AppLogger.LogWarn($"Exists check error [{context.Profile.Name}]: {ex.Message}");
-                return false;
+                AppLogger.LogWarn($"Condition check error [{context.Profile.Name}]: {ex.Message}");
+                context.Profile.Status = $"Condition check error: {ex.Message}";
+                return (ConditionMatchResult.Error, Point.Empty);
             }
         }
 

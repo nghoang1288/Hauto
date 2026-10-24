@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -326,18 +327,61 @@ namespace Hauto.Model
             }
         }
 
+        [Newtonsoft.Json.JsonIgnore]
+        public SemaphoreSlim CaptureLock { get; } = new(1, 1);
+
+        [Newtonsoft.Json.JsonIgnore]
+        private CancellationTokenSource? _recoveryCts;
+
+        [Newtonsoft.Json.JsonIgnore]
+        public CancellationTokenSource? RecoveryCts => _recoveryCts;
+
+        public CancellationToken ResetRecoveryToken()
+        {
+            CancelRecovery();
+            _recoveryCts = new CancellationTokenSource();
+            return _recoveryCts.Token;
+        }
+
+        public void CancelRecovery()
+        {
+            try
+            {
+                if (_recoveryCts != null && !_recoveryCts.IsCancellationRequested)
+                {
+                    _recoveryCts.Cancel();
+                }
+                _recoveryCts?.Dispose();
+            }
+            catch { }
+            finally
+            {
+                _recoveryCts = null;
+            }
+        }
+
         public void DisposeFramebuffer()
         {
-            _framebuffer?.Dispose();
-            _framebuffer = null;
+            CaptureLock.Wait();
+            try
+            {
+                _framebuffer?.Dispose();
+                _framebuffer = null;
+            }
+            finally
+            {
+                CaptureLock.Release();
+            }
         }
 
         public void Dispose()
         {
             try
             {
+                CancelRecovery();
                 StopTask();
                 DisposeFramebuffer();
+                CaptureLock.Dispose();
             }
             catch
             {

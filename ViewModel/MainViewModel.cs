@@ -2545,25 +2545,16 @@ namespace Hauto.ViewModel
 
 
         private void StopProfile(ProfileDetail profile)
-
         {
-
             profile.Status = "Being stop";
-
+            profile.CancelRecovery();
             profile.StopTask();
-
             profile.CurrentWorkflow = string.Empty;
-
             if (!IsProfileClosed(profile))
-
             {
-
                 profile.Status = "Stopped";
-
             }
-
             NotifyKpiChanged();
-
         }
 
 
@@ -2612,25 +2603,16 @@ namespace Hauto.ViewModel
                 : (SelectedProfiles != null && SelectedProfiles.Count > 0 ? SelectedProfiles.ToList() : Profiles.ToList());
 
             foreach (var profile in targets)
-
             {
-
+                profile.CancelRecovery();
                 profile.StopTask();
-
                 profile.CurrentWorkflow = string.Empty;
-
                 if (!IsProfileClosed(profile))
-
                 {
-
                     profile.Status = "Stopped";
-
                 }
-
             }
-
             NotifyKpiChanged();
-
         }
 
 
@@ -2693,88 +2675,82 @@ namespace Hauto.ViewModel
 
 
 
-            if (script.Steps.Count == 0)
-
+            if (!Hauto.Workflow.WorkflowAstValidator.Validate(scriptText, workflowName, out var valErrors))
             {
-
-                profile.Status = $"{workflowName} workflow empty";
-
+                profile.Status = $"{workflowName} validation error: {valErrors.FirstOrDefault()}";
                 return;
-
             }
 
-
+            if (script.Steps.Count == 0)
+            {
+                profile.Status = $"{workflowName} workflow empty";
+                return;
+            }
 
             CancellationTokenSource tokenSource = new();
-
             PauseTokenSource pauseToken = new();
-
-
 
             profile.CurrentWorkflow = workflowName;
 
-            _ = profile.StartTask(async () =>
-
+            bool started = profile.StartTask(async () =>
             {
-
+                long runId = profile.CurrentRunId;
                 profile.CurrentWorkflow = workflowName;
-
                 profile.Status = $"Starting {workflowName}...";
-
                 var context = new WorkflowRunContext(profile, pauseToken, tokenSource.Token, workflowName);
-
                 try
-
                 {
-
                     await WorkflowExecutionEngine.ExecuteWorkflowStepsAsync(script.Steps, context, WaitForScanCycleAsync);
-
                 }
-
+                catch (OperationCanceledException)
+                {
+                }
                 catch (WorkflowParseException ex)
-
                 {
-
                     profile.Status = $"{workflowName} error: {ex.Message}";
-
                     AppLogger.LogWarn($"{profile.Name} parse error: {ex.Message}");
-
                 }
-
                 catch (Exception ex)
-
                 {
-
                     profile.Status = $"{workflowName} error: {ex.Message}";
-
                     AppLogger.LogError($"{profile.Name} execution error", ex);
-
                 }
-
                 finally
                 {
-                    bool wasInterrupted = !tokenSource.IsCancellationRequested &&
-                        (profile.Status == "Chưa bật" || profile.Status.Contains("disconnected", StringComparison.OrdinalIgnoreCase));
-
                     tokenSource.Dispose();
+                    pauseToken.CancelPendingPause();
 
-                    if (string.Equals(profile.CurrentWorkflow, workflowName, StringComparison.OrdinalIgnoreCase))
+                    if (runId == profile.CurrentRunId)
                     {
-                        profile.CurrentWorkflow = string.Empty;
-                    }
+                        bool wasInterrupted = !tokenSource.IsCancellationRequested &&
+                            (profile.Status == "Chưa bật" || profile.Status.Contains("disconnected", StringComparison.OrdinalIgnoreCase));
 
-                    NotifyKpiChanged();
+                        if (string.Equals(profile.CurrentWorkflow, workflowName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            profile.CurrentWorkflow = string.Empty;
+                        }
 
-                    if (wasInterrupted && profile.IsEmulator && (SettingData?.AutoRecoverOnCrash ?? true))
-                    {
-                        _ = TriggerAutoRecoveryAsync(profile, workflowName, scriptText);
+                        NotifyKpiChanged();
+
+                        if (wasInterrupted && profile.IsEmulator && (SettingData?.AutoRecoverOnCrash ?? true))
+                        {
+                            _ = TriggerAutoRecoveryAsync(profile, workflowName, scriptText);
+                        }
                     }
                 }
             }, tokenSource, pauseToken);
+
+            if (!started)
+            {
+                profile.Status = $"Could not start {workflowName}: previous task busy";
+                tokenSource.Dispose();
+                pauseToken.CancelPendingPause();
+            }
         }
 
         private async Task TriggerAutoRecoveryAsync(ProfileDetail profile, string workflowName, string scriptText)
         {
+            var token = profile.ResetRecoveryToken();
             try
             {
                 AppLogger.LogWarn($"[Auto-Recovery] Emulator {profile.Name} crashed or disconnected during {workflowName}. Starting auto-heal...");
@@ -2785,7 +2761,7 @@ namespace Hauto.ViewModel
                     profile.Status = "Auto-recovering: Khởi động lại...";
                 });
 
-                await Task.Delay(3000);
+                await Task.Delay(3000, token);
 
                 // Relaunch emulator
                 if (profile.DeviceType == "MuMu Player")
@@ -2801,7 +2777,8 @@ namespace Hauto.ViewModel
                 bool recovered = false;
                 for (int i = 0; i < 30; i++)
                 {
-                    await Task.Delay(2000);
+                    token.ThrowIfCancellationRequested();
+                    await Task.Delay(2000, token);
                     await ScanAllDevicesAsync();
                     if (profile.IsOnline)
                     {
@@ -2810,6 +2787,8 @@ namespace Hauto.ViewModel
                     }
                 }
 
+                token.ThrowIfCancellationRequested();
+
                 if (recovered)
                 {
                     AppLogger.LogInfo($"[Auto-Recovery] Emulator {profile.Name} is back online! Waiting 5s for apps to initialize before resuming {workflowName}...");
@@ -2817,7 +2796,8 @@ namespace Hauto.ViewModel
                     {
                         profile.Status = "Online. Resuming in 5s...";
                     });
-                    await Task.Delay(5000);
+                    await Task.Delay(5000, token);
+                    token.ThrowIfCancellationRequested();
 
                     _ = NotificationService.Instance.NotifyAsync($"✅ Máy <b>{profile.Name}</b> đã phục hồi thành công và tiếp tục chạy kịch bản <i>{workflowName}</i>!", profile.Name, SettingData);
 
@@ -2832,6 +2812,10 @@ namespace Hauto.ViewModel
                     });
                     _ = NotificationService.Instance.NotifyAsync($"❌ Máy <b>{profile.Name}</b> tự động phục hồi thất bại (hết thời gian chờ 60s).", profile.Name, SettingData);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                AppLogger.LogInfo($"[Auto-Recovery] Auto-recovery for {profile.Name} cancelled by user.");
             }
             catch (Exception ex)
             {
@@ -2984,7 +2968,7 @@ namespace Hauto.ViewModel
 
 
 
-        private static void WriteWorkflowFile(string workflowName, string content) => SettingsService.WriteWorkflowFile(workflowName, content);
+        private static bool WriteWorkflowFile(string workflowName, string content) => SettingsService.WriteWorkflowFile(workflowName, content);
 
 
 
@@ -3163,58 +3147,62 @@ namespace Hauto.ViewModel
 
 
 
-        public void SaveWorkflow(string workflowName, string content)
-
+        public bool SaveWorkflow(string workflowName, string content)
         {
+            if (string.IsNullOrWhiteSpace(workflowName)) return false;
 
-            if (string.IsNullOrWhiteSpace(workflowName)) return;
-
-
-
-            if (!WorkflowEditorHelper.ValidateSyntax(content, out string syntaxError))
-
+            if (!SettingsService.IsValidWorkflowName(workflowName))
             {
-
-                throw new InvalidOperationException(syntaxError);
-
+                throw new InvalidOperationException($"Tên workflow '{workflowName}' không hợp lệ.");
             }
 
+            if (!WorkflowEditorHelper.ValidateSyntax(content, out string syntaxError))
+            {
+                throw new InvalidOperationException(syntaxError);
+            }
 
-
-            WriteWorkflowFile(workflowName, content);
+            bool written = WriteWorkflowFile(workflowName, content);
+            if (!written)
+            {
+                return false;
+            }
 
             WorkflowEditorHelper.EnsureWorkflowImageDirectories(new[] { workflowName });
 
-
-
             if (string.Equals(workflowName, "Arena", StringComparison.OrdinalIgnoreCase))
-
             {
-
                 SettingData.ArenaWorkflow = content;
-
             }
-
             else if (string.Equals(workflowName, "Skip", StringComparison.OrdinalIgnoreCase))
-
             {
-
                 SettingData.SkipWorkflow = content;
-
             }
-
-
 
             SaveData();
-
             RefreshAvailableWorkflows();
 
-
-
             // Hot-reload: nếu có máy đang chạy workflow này thì tự động nạp kịch bản mới và tiếp tục chạy ngay lập tức
-
             RestartRunningWorkflowInstances(workflowName, content);
+            return true;
+        }
 
+        public bool DeleteWorkflow(string workflowName)
+        {
+            if (string.IsNullOrWhiteSpace(workflowName)) return false;
+
+            var runningProfiles = Profiles
+                .Where(p => string.Equals(p.CurrentWorkflow, workflowName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            foreach (var profile in runningProfiles)
+            {
+                StopProfile(profile);
+            }
+
+            bool deleted = SettingsService.DeleteWorkflowFile(workflowName);
+            RefreshAvailableWorkflows();
+            NotifyKpiChanged();
+            return deleted;
         }
 
 

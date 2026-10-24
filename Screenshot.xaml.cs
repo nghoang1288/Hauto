@@ -1361,45 +1361,63 @@ namespace Hauto
 
 
             var name = SelectedWorkflowName();
-
             if (string.IsNullOrWhiteSpace(name))
-
             {
-
                 name = "NewWorkflow";
-
             }
 
-
-
-            viewModel.SaveWorkflow(name, scriptText);
-
-            RefreshWorkflowList(name);
-
-            WorkflowEditorStatus.Content = "Saved " + name;
-
+            try
+            {
+                bool success = viewModel.SaveWorkflow(name, scriptText);
+                if (success)
+                {
+                    RefreshWorkflowList(name);
+                    WorkflowEditorStatus.Content = "Saved " + name;
+                }
+                else
+                {
+                    WorkflowEditorStatus.Content = "Save failed: could not write file";
+                    MessageBox.Show($"Failed to save workflow '{name}'. Check file permissions or disk space.", "Save Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                WorkflowEditorStatus.Content = "Save error: " + ex.Message;
+                MessageBox.Show($"Error saving workflow: {ex.Message}", "Save Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-
-
         private void WorkflowDelete_Click(object sender, RoutedEventArgs e)
-
         {
-
-            if (MessageBox.Show("Delete this workflow script?", "Workflow", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-
+            var viewModel = GetMainViewModel();
+            if (viewModel == null)
             {
-
+                WorkflowEditorStatus.Content = "Main window is not ready";
                 return;
-
             }
 
+            var name = SelectedWorkflowName();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
 
+            if (MessageBox.Show($"Delete workflow '{name}' permanently?", "Workflow", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                return;
+            }
 
-            WorkflowEditor.Text = "# Workflow deleted. Use New or Suggest to create a script.";
-
-            WorkflowSave_Click(sender, e);
-
+            bool deleted = viewModel.DeleteWorkflow(name);
+            if (deleted)
+            {
+                RefreshWorkflowList(null);
+                WorkflowEditor.Text = "# Select or create a workflow";
+                WorkflowEditorStatus.Content = "Deleted " + name;
+            }
+            else
+            {
+                WorkflowEditorStatus.Content = "Delete failed: file not found or protected";
+            }
         }
 
 
