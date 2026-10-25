@@ -192,9 +192,14 @@ namespace Hauto.ViewModel
                 {
                     _tokenSource?.Cancel();
                     _pauseSource?.CancelPendingPause();
-                    if (!_Task.Wait(3000))
+
+                    // If called on the UI Dispatcher thread, avoid blocking the message pump for 3s
+                    var dispatcher = Application.Current?.Dispatcher;
+                    int waitTimeoutMs = (dispatcher != null && dispatcher.CheckAccess()) ? 100 : 3000;
+
+                    if (!_Task.Wait(waitTimeoutMs))
                     {
-                        Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait.");
+                        Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait ({waitTimeoutMs}ms).");
                         return false;
                     }
                 }

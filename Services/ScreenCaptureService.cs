@@ -86,7 +86,7 @@ namespace Hauto.Services
 
                     await profile.Framebuffer.RefreshAsync(false, cancellationToken);
                     var fb = profile.Framebuffer;
-                    if (fb.Data != null && fb.Data.Length > 0 && fb.Header.Width > 0 && fb.Header.Height > 0)
+                    if (fb != null && fb.Data != null && fb.Data.Length > 0 && fb.Header.Width > 0 && fb.Header.Height > 0)
                     {
                         int w = (int)fb.Header.Width;
                         int h = (int)fb.Header.Height;
@@ -200,7 +200,7 @@ namespace Hauto.Services
                         }
 
                         await profile.Framebuffer.RefreshAsync(false, cancellationToken);
-                        return profile.Framebuffer.ToImage();
+                        return profile.Framebuffer?.ToImage();
                     }
                     catch (OperationCanceledException)
                     {

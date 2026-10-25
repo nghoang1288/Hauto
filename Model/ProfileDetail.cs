@@ -313,16 +313,26 @@ namespace Hauto.Model
             }
         }
 
+        private readonly object _framebufferLock = new();
         private Framebuffer? _framebuffer;
         public Framebuffer? Framebuffer
         {
-            get => _framebuffer;
+            get
+            {
+                lock (_framebufferLock)
+                {
+                    return _framebuffer;
+                }
+            }
             set
             {
-                if (!ReferenceEquals(_framebuffer, value))
+                lock (_framebufferLock)
                 {
-                    _framebuffer?.Dispose();
-                    _framebuffer = value;
+                    if (!ReferenceEquals(_framebuffer, value))
+                    {
+                        _framebuffer?.Dispose();
+                        _framebuffer = value;
+                    }
                 }
             }
         }
@@ -362,15 +372,10 @@ namespace Hauto.Model
 
         public void DisposeFramebuffer()
         {
-            CaptureLock.Wait();
-            try
+            lock (_framebufferLock)
             {
                 _framebuffer?.Dispose();
                 _framebuffer = null;
-            }
-            finally
-            {
-                CaptureLock.Release();
             }
         }
 

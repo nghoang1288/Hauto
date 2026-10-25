@@ -255,6 +255,24 @@ namespace Hauto.Tests
         }
 
         [Fact]
+        public async Task Test09_B_DisposeFramebuffer_DoesNotDeadlock_WhileHoldingCaptureLock()
+        {
+            var profile = new ProfileDetail { Name = "DeadlockCheck" };
+            await profile.CaptureLock.WaitAsync();
+            try
+            {
+                // Must NOT deadlock when DisposeFramebuffer is called while holding CaptureLock
+                var task = Task.Run(() => profile.DisposeFramebuffer());
+                var completed = await Task.WhenAny(task, Task.Delay(1000));
+                Assert.Equal(task, completed);
+            }
+            finally
+            {
+                profile.CaptureLock.Release();
+            }
+        }
+
+        [Fact]
         public void Test10_AdbResolver_ProcessTimeout_KillsHangingProcess()
         {
             // Helper ExecuteProcessWithTimeout on a process that exceeds timeout

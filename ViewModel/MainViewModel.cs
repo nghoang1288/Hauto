@@ -2638,46 +2638,34 @@ namespace Hauto.ViewModel
 
 
         private void StartWorkflow(ProfileDetail profile, string workflowName, string scriptText)
-
         {
+            _ = StartWorkflowAsync(profile, workflowName, scriptText);
+        }
 
+        private async Task StartWorkflowAsync(ProfileDetail profile, string workflowName, string scriptText)
+        {
             if (!CanAutomateProfile(profile))
-
             {
-
                 profile.Status = "ADB not connected";
-
                 return;
-
             }
-
-
 
             WorkflowScript script;
-
             try
-
             {
-
                 script = new PythonLikeWorkflowParser().Parse(scriptText);
-
             }
-
             catch (WorkflowParseException ex)
-
             {
-
                 profile.Status = $"{workflowName} parse error: {ex.Message}";
-
                 return;
-
             }
-
-
 
             if (!Hauto.Workflow.WorkflowAstValidator.Validate(scriptText, workflowName, out var valErrors))
             {
-                profile.Status = $"{workflowName} validation error: {valErrors.FirstOrDefault()}";
+                string firstErr = valErrors.FirstOrDefault() ?? "Lỗi không xác định";
+                profile.Status = $"Lỗi: {firstErr}";
+                AppLogger.LogWarn($"Workflow '{workflowName}' validation failed for {profile.Name}: {string.Join("; ", valErrors)}");
                 return;
             }
 
@@ -2692,7 +2680,7 @@ namespace Hauto.ViewModel
 
             profile.CurrentWorkflow = workflowName;
 
-            bool started = profile.StartTask(async () =>
+            bool started = await profile.StartTaskAsync(async () =>
             {
                 long runId = profile.CurrentRunId;
                 profile.CurrentWorkflow = workflowName;
