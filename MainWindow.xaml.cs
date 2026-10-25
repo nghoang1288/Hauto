@@ -28,6 +28,7 @@ namespace Hauto
         {
             SaveWindowBounds();
             ViewModel?.SaveData();
+            ViewModel?.Dispose();
         }
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)

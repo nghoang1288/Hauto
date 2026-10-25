@@ -13,6 +13,8 @@ using Auto_LDPlayer;
 
 namespace Hauto.Services
 {
+    public readonly record struct ImageMatchOutcome(Auto_LDPlayer.ImageMatchStatus Status, Point Location);
+
     public sealed class ImageMatchingService : IDisposable
     {
         public const string ImageDirectoryName = "Images";
@@ -239,21 +241,43 @@ namespace Hauto.Services
 
         public Point GetLocation(Mat screenMat, string name, WorkflowSearchRegion region, bool randomClick = true, double percent = 0.9, string? workflowContext = null)
         {
-            return region.Kind switch
-            {
-                WorkflowSearchRegionKind.Auto => GetLocation(screenMat, name, null, true, randomClick, percent, workflowContext),
-                WorkflowSearchRegionKind.Full => GetLocation(screenMat, name, null, false, randomClick, percent, workflowContext),
-                WorkflowSearchRegionKind.Custom => GetLocation(screenMat, name, region.Rectangle, false, randomClick, percent, workflowContext),
-                _ => Point.Empty
-            };
+            return MatchLocation(screenMat, name, region, randomClick, percent, workflowContext).Location;
         }
 
         public Point GetLocation(Mat screenMat, string name, Rectangle? searchRegion, bool useSavedRegion, bool randomClick, double percent, string? workflowContext = null)
         {
+            return MatchLocation(screenMat, name, searchRegion, useSavedRegion, randomClick, percent, workflowContext).Location;
+        }
+
+        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, (Rectangle searchRegion, bool useSavedRegion)? region, bool randomClick = true, double percent = 0.9, string? workflowContext = null, string? profileKey = null)
+        {
+            var searchRegion = region?.searchRegion;
+            var useSavedRegion = region?.useSavedRegion ?? true;
+            return MatchLocation(screenMat, name, searchRegion, useSavedRegion, randomClick, percent, workflowContext, profileKey);
+        }
+
+        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, WorkflowSearchRegion region, bool randomClick = true, double percent = 0.9, string? workflowContext = null, string? profileKey = null)
+        {
+            return region.Kind switch
+            {
+                WorkflowSearchRegionKind.Auto => MatchLocation(screenMat, name, null, true, randomClick, percent, workflowContext, profileKey),
+                WorkflowSearchRegionKind.Full => MatchLocation(screenMat, name, null, false, randomClick, percent, workflowContext, profileKey),
+                WorkflowSearchRegionKind.Custom => MatchLocation(screenMat, name, region.Rectangle, false, randomClick, percent, workflowContext, profileKey),
+                _ => new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty)
+            };
+        }
+
+        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, Rectangle? searchRegion, bool useSavedRegion, bool randomClick, double percent, string? workflowContext = null, string? profileKey = null)
+        {
+            if (screenMat == null || screenMat.IsEmpty)
+            {
+                return new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty);
+            }
+
             using var templateMat = GetTemplateMat(name, workflowContext);
             if (templateMat == null)
             {
-                return Point.Empty;
+                return new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty);
             }
 
             using var templateGray = GetTemplateGrayMat(name, workflowContext);
@@ -261,20 +285,14 @@ namespace Hauto.Services
             Point? imagePos = null;
             int offsetX = 0;
             int offsetY = 0;
+            ImageMatchStatus matchStatus = ImageMatchStatus.NotFound;
 
-            string cacheKey = string.IsNullOrEmpty(workflowContext) ? name : $"{workflowContext}/{name}";
-
-            if (searchRegion == null && useSavedRegion)
-            {
-                var metadataRegion = GetTemplateSearchRegion(name, workflowContext);
-                if (metadataRegion.HasValue)
-                {
-                    searchRegion = metadataRegion.Value;
-                }
-            }
+            string baseKey = string.IsNullOrEmpty(workflowContext) ? name : $"{workflowContext}/{name}";
+            string cacheKey = string.IsNullOrEmpty(profileKey) ? baseKey : $"{profileKey}::{baseKey}";
 
             if (searchRegion.HasValue)
             {
+                // Explicit user-specified ROI
                 var left = Math.Max(0, searchRegion.Value.Left);
                 var top = Math.Max(0, searchRegion.Value.Top);
                 var right = Math.Min(screenMat.Width, searchRegion.Value.Right);
@@ -282,7 +300,7 @@ namespace Hauto.Services
 
                 if (right <= left || bottom <= top || (right - left) < templateMat.Width || (bottom - top) < templateMat.Height)
                 {
-                    return Point.Empty;
+                    return new ImageMatchOutcome(ImageMatchStatus.NotFound, Point.Empty);
                 }
 
                 var rect = Rectangle.FromLTRB(left, top, right, bottom);
@@ -291,12 +309,39 @@ namespace Hauto.Services
 
                 // Zero-copy sub-matrix ROI
                 using var roi = new Mat(screenMat, rect);
-                imagePos = LDPlayer.FindOutPoint(roi, templateMat, percent, templateGray);
+                imagePos = LDPlayer.FindOutPoint(roi, templateMat, percent, templateGray, out matchStatus);
             }
             else
             {
-                // High-performance Spatial Locality Cache: check tiny ROI around last found position first (~1ms)
-                if (_lastFoundLocations.TryGetValue(cacheKey, out var lastPt) && lastPt != Point.Empty)
+                // 1. Try saved metadata region first (if enabled)
+                if (useSavedRegion)
+                {
+                    var metadataRegion = GetTemplateSearchRegion(name, workflowContext);
+                    if (metadataRegion.HasValue)
+                    {
+                        var left = Math.Max(0, metadataRegion.Value.Left);
+                        var top = Math.Max(0, metadataRegion.Value.Top);
+                        var right = Math.Min(screenMat.Width, metadataRegion.Value.Right);
+                        var bottom = Math.Min(screenMat.Height, metadataRegion.Value.Bottom);
+
+                        if (right > left && bottom > top && (right - left) >= templateMat.Width && (bottom - top) >= templateMat.Height)
+                        {
+                            var metaRect = Rectangle.FromLTRB(left, top, right, bottom);
+                            using var metaRoi = new Mat(screenMat, metaRect);
+                            var metaPos = LDPlayer.FindOutPoint(metaRoi, templateMat, percent, templateGray, out var metaStatus);
+                            if (metaPos.HasValue)
+                            {
+                                imagePos = metaPos;
+                                offsetX = metaRect.X;
+                                offsetY = metaRect.Y;
+                                matchStatus = metaStatus;
+                            }
+                        }
+                    }
+                }
+
+                // 2. High-performance Spatial Locality Cache: check tiny ROI around last found position (~1ms)
+                if (!imagePos.HasValue && _lastFoundLocations.TryGetValue(cacheKey, out var lastPt) && lastPt != Point.Empty)
                 {
                     int padX = Math.Max(50, templateMat.Width / 2);
                     int padY = Math.Max(50, templateMat.Height / 2);
@@ -309,30 +354,32 @@ namespace Hauto.Services
                     {
                         var quickRect = Rectangle.FromLTRB(left, top, right, bottom);
                         using var quickRoi = new Mat(screenMat, quickRect);
-                        var quickPos = LDPlayer.FindOutPoint(quickRoi, templateMat, percent, templateGray);
+                        var quickPos = LDPlayer.FindOutPoint(quickRoi, templateMat, percent, templateGray, out var quickStatus);
                         if (quickPos.HasValue)
                         {
                             imagePos = quickPos;
                             offsetX = quickRect.X;
                             offsetY = quickRect.Y;
+                            matchStatus = quickStatus;
                         }
                     }
                 }
 
+                // 3. Fallback to full screen scan
                 if (!imagePos.HasValue)
                 {
                     if (templateMat.Width > screenMat.Width || templateMat.Height > screenMat.Height)
                     {
-                        return Point.Empty;
+                        return new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty);
                     }
 
-                    imagePos = LDPlayer.FindOutPoint(screenMat, templateMat, percent, templateGray);
+                    imagePos = LDPlayer.FindOutPoint(screenMat, templateMat, percent, templateGray, out matchStatus);
                 }
             }
 
             if (!imagePos.HasValue)
             {
-                return Point.Empty;
+                return new ImageMatchOutcome(matchStatus, Point.Empty);
             }
 
             int centerX = imagePos.Value.X + offsetX + (templateMat.Width / 2);
@@ -351,7 +398,7 @@ namespace Hauto.Services
                 centerY += Random.Shared.Next(-maxJitterY, maxJitterY + 1);
             }
 
-            return new Point(centerX, centerY);
+            return new ImageMatchOutcome(ImageMatchStatus.Found, new Point(centerX, centerY));
         }
 
         public static string? ResolveImagePath(string fileName, string? workflowContext = null)

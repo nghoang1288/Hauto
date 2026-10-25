@@ -13,6 +13,14 @@ using Emgu.CV.Structure;
 
 namespace Auto_LDPlayer
 {
+    public enum ImageMatchStatus
+    {
+        Found,
+        NotFound,
+        Busy,
+        Error
+    }
+
     internal class LDPlayer
     {
         private const int DefaultProcessTimeoutMilliseconds = 10000;
@@ -790,8 +798,21 @@ namespace Auto_LDPlayer
 
         public static Point? FindOutPoint(Mat screenMat, Mat templateMat, double percent = 0.95, Mat? templateGrayMat = null)
         {
-            if (templateMat == null || screenMat == null) return null;
-            if (templateMat.Width > screenMat.Width || templateMat.Height > screenMat.Height) return null;
+            return FindOutPoint(screenMat, templateMat, percent, templateGrayMat, out _);
+        }
+
+        public static Point? FindOutPoint(Mat screenMat, Mat templateMat, double percent, Mat? templateGrayMat, out ImageMatchStatus status)
+        {
+            if (templateMat == null || screenMat == null)
+            {
+                status = ImageMatchStatus.Error;
+                return null;
+            }
+            if (templateMat.Width > screenMat.Width || templateMat.Height > screenMat.Height)
+            {
+                status = ImageMatchStatus.Error;
+                return null;
+            }
 
             bool isLarge = (screenMat.Width * screenMat.Height) > 400000;
             bool lockTaken = false;
@@ -804,6 +825,7 @@ namespace Auto_LDPlayer
                     if (!lockTaken)
                     {
                         Hauto.Core.AppLogger.LogWarn("FindOutPoint: match throttle timeout (system overloaded). Skipping match.");
+                        status = ImageMatchStatus.Busy;
                         return null;
                     }
                 }
@@ -862,6 +884,7 @@ namespace Auto_LDPlayer
 
                                     if (lMax >= percent)
                                     {
+                                        status = ImageMatchStatus.Found;
                                         return new Point(roiX + lMaxLoc.X, roiY + lMaxLoc.Y);
                                     }
                                 }
@@ -889,20 +912,23 @@ namespace Auto_LDPlayer
                 CvInvoke.MinMaxLoc(result, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
                 if (maxVal >= percent)
                 {
+                    status = ImageMatchStatus.Found;
                     return maxLoc;
                 }
 
+                status = ImageMatchStatus.NotFound;
                 return null;
             }
             catch (Emgu.CV.Util.CvException cvEx)
             {
                 Hauto.Core.AppLogger.LogWarn($"OpenCV MatchTemplate warning: {cvEx.Message}");
-                GC.Collect(1, GCCollectionMode.Optimized);
+                status = ImageMatchStatus.Error;
                 return null;
             }
             catch (Exception ex)
             {
                 Hauto.Core.AppLogger.LogWarn($"FindOutPoint error: {ex.Message}");
+                status = ImageMatchStatus.Error;
                 return null;
             }
             finally

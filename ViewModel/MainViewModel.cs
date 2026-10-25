@@ -269,47 +269,53 @@ namespace Hauto.ViewModel
 
 
         private void Profile_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-
         {
-
             if (e.PropertyName == nameof(ProfileDetail.Status) ||
-
-                e.PropertyName == nameof(ProfileDetail.IsRunning) ||
-
-                e.PropertyName == nameof(ProfileDetail.IsError))
-
+                e.PropertyName == nameof(ProfileDetail.CurrentWorkflow))
             {
-
                 NotifyKpiChanged();
-
             }
-
         }
 
-
-
         public int TotalCount => Profiles?.Count ?? 0;
-
         public int RunningCount => Profiles?.Count(p => p.IsRunning) ?? 0;
-
         public int IdleCount => Profiles?.Count(p => !p.IsRunning && !p.IsError) ?? 0;
-
         public int ErrorCount => Profiles?.Count(p => p.IsError) ?? 0;
 
-
+        private int _lastTotalCount = -1;
+        private int _lastRunningCount = -1;
+        private int _lastIdleCount = -1;
+        private int _lastErrorCount = -1;
 
         public void NotifyKpiChanged()
-
         {
+            int total = TotalCount;
+            if (_lastTotalCount != total)
+            {
+                _lastTotalCount = total;
+                OnPropertyChanged(nameof(TotalCount));
+            }
 
-            OnPropertyChanged(nameof(TotalCount));
+            int running = RunningCount;
+            if (_lastRunningCount != running)
+            {
+                _lastRunningCount = running;
+                OnPropertyChanged(nameof(RunningCount));
+            }
 
-            OnPropertyChanged(nameof(RunningCount));
+            int idle = IdleCount;
+            if (_lastIdleCount != idle)
+            {
+                _lastIdleCount = idle;
+                OnPropertyChanged(nameof(IdleCount));
+            }
 
-            OnPropertyChanged(nameof(IdleCount));
-
-            OnPropertyChanged(nameof(ErrorCount));
-
+            int error = ErrorCount;
+            if (_lastErrorCount != error)
+            {
+                _lastErrorCount = error;
+                OnPropertyChanged(nameof(ErrorCount));
+            }
         }
 
 
@@ -435,14 +441,10 @@ namespace Hauto.ViewModel
 
         public ICommand StartProfile_CMD { get; private set; } = null!;
 
-        public ICommand DeleteProfile_CMD { get; private set; } = null!;
-
         public ICommand CreateProfile_CMD { get; private set; } = null!;
 
         public ICommand StopAll_CMD { get; private set; } = null!;
         public ICommand StopSelected_CMD { get; private set; } = null!;
-
-        public ICommand DeleteAll_CMD { get; private set; } = null!;
 
         public ICommand ScanDevices_CMD { get; private set; } = null!;
 
@@ -721,7 +723,7 @@ namespace Hauto.ViewModel
                                     p.RamUsage = ramStr;
                                     p.CpuPercent = cpuPct;
                                     p.RamMb = ramMb;
-                                });
+                                }, System.Windows.Threading.DispatcherPriority.Background);
                             }
                             else
                             {
@@ -753,7 +755,7 @@ namespace Hauto.ViewModel
                                             }
                                         }
                                     }
-                                });
+                                }, System.Windows.Threading.DispatcherPriority.Background);
                             }
                         }
 
@@ -874,7 +876,23 @@ namespace Hauto.ViewModel
 
 
 
-        public async Task ScanAllDevicesAsync()
+        private readonly object _scanLock = new();
+        private Task? _activeScanTask;
+
+        public Task ScanAllDevicesAsync()
+        {
+            lock (_scanLock)
+            {
+                if (_activeScanTask != null && !_activeScanTask.IsCompleted)
+                {
+                    return _activeScanTask;
+                }
+                _activeScanTask = ScanAllDevicesCoreAsync();
+                return _activeScanTask;
+            }
+        }
+
+        private async Task ScanAllDevicesCoreAsync()
         {
             EnsureAdbServerRunning();
             Hautoo.Winapi.AdbResolver.InvalidateMuMuCache();
@@ -1381,6 +1399,7 @@ namespace Hauto.ViewModel
 
                         if (updated.Device != null && updated.Device.State == DeviceState.Online)
                         {
+                            existing.ConsecutiveOfflineScans = 0;
                             existing.Device = updated.Device;
                             existing.Client ??= updated.Client ?? new AdbClient();
                             if (!existing.IsRunning)
@@ -1408,12 +1427,16 @@ namespace Hauto.ViewModel
                         }
                         else if (existing.IsEmulator && updated.Status == "Chưa bật" && updated.Device == null)
                         {
-                            // Emulator closed/crashed while task was running: stop task and update status to "Chưa bật"
-                            existing.StopTask();
-                            existing.CurrentWorkflow = string.Empty;
-                            existing.Status = "Chưa bật";
-                            existing.Device = null;
-                            existing.Client = null;
+                            existing.ConsecutiveOfflineScans++;
+                            if (existing.ConsecutiveOfflineScans >= 2)
+                            {
+                                // Emulator closed/crashed while task was running: stop task and update status to "Chưa bật"
+                                existing.StopTask();
+                                existing.CurrentWorkflow = string.Empty;
+                                existing.Status = "Chưa bật";
+                                existing.Device = null;
+                                existing.Client = null;
+                            }
                         }
 
                         // Remove any remaining duplicate profiles in Profiles that point to the same device
@@ -2180,27 +2203,18 @@ namespace Hauto.ViewModel
 
 
         private void OnThemeChanged(string newTheme)
-
         {
-
             OnPropertyChanged(nameof(CurrentTheme));
-
             OnPropertyChanged(nameof(IsDarkTheme));
-
             OnPropertyChanged(nameof(ThemeButtonText));
-
             OnPropertyChanged(nameof(ThemeButtonTooltip));
 
-
+            ProfileDetail.ClearThemeBrushCache();
 
             foreach (var profile in Profiles)
-
             {
-
                 profile.RefreshStatusBrushes();
-
             }
-
         }
 
 
@@ -2767,7 +2781,11 @@ namespace Hauto.ViewModel
                 {
                     token.ThrowIfCancellationRequested();
                     await Task.Delay(2000, token);
-                    await ScanAllDevicesAsync();
+                    await ScreenCaptureService.TryAutoReconnectAsync(profile, token);
+                    if (!profile.IsOnline && (i % 3 == 0))
+                    {
+                        await ScanAllDevicesAsync();
+                    }
                     if (profile.IsOnline)
                     {
                         recovered = true;
@@ -3288,13 +3306,17 @@ namespace Hauto.ViewModel
 
 
         public void Dispose()
-
         {
+            try
+            {
+                _perfCts?.Cancel();
+                _perfCts?.Dispose();
+                _perfCts = null;
+            }
+            catch { }
 
             ThemeManager.ThemeChanged -= OnThemeChanged;
-
             ImageMatchingService.Instance.Dispose();
-
         }
 
     }

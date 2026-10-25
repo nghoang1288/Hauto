@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
 
     <!-- ==================== COLOR PALETTE (MODERN STUDIO DARK) ==================== -->
     <Color x:Key="BgDarkColor">#18181B</Color>
@@ -20,72 +21,72 @@
     <Color x:Key="AccentRoseHoverColor">#DC2626</Color>
 
     <!-- ==================== SOLID BRUSHES ==================== -->
-    <SolidColorBrush x:Key="BgDarkBrush" Color="{StaticResource BgDarkColor}" />
-    <SolidColorBrush x:Key="SurfaceDarkBrush" Color="{StaticResource SurfaceDarkColor}" />
-    <SolidColorBrush x:Key="CardDarkBrush" Color="{StaticResource CardDarkColor}" />
-    <SolidColorBrush x:Key="ControlDarkBrush" Color="{StaticResource ControlDarkColor}" />
-    <SolidColorBrush x:Key="ControlHoverBrush" Color="{StaticResource ControlHoverColor}" />
-    <SolidColorBrush x:Key="ControlPressedBrush" Color="{StaticResource ControlPressedColor}" />
-    <SolidColorBrush x:Key="BorderDarkBrush" Color="{StaticResource BorderDarkColor}" />
-    <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}" />
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
-    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" />
-    <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}" />
-    <SolidColorBrush x:Key="AccentEmeraldBrush" Color="{StaticResource AccentEmeraldColor}" />
-    <SolidColorBrush x:Key="AccentRoseBrush" Color="{StaticResource AccentRoseColor}" />
+    <SolidColorBrush x:Key="BgDarkBrush" Color="{StaticResource BgDarkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="SurfaceDarkBrush" Color="{StaticResource SurfaceDarkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="CardDarkBrush" Color="{StaticResource CardDarkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="ControlDarkBrush" Color="{StaticResource ControlDarkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="{StaticResource ControlHoverColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="ControlPressedBrush" Color="{StaticResource ControlPressedColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="BorderDarkBrush" Color="{StaticResource BorderDarkColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentEmeraldBrush" Color="{StaticResource AccentEmeraldColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentRoseBrush" Color="{StaticResource AccentRoseColor}" po:Freeze="True" />
 
     <!-- ==================== KPI TOKENS (DARK) ==================== -->
-    <SolidColorBrush x:Key="KpiTotalBgBrush" Color="#27272A" />
-    <SolidColorBrush x:Key="KpiTotalBorderBrush" Color="#3F3F46" />
-    <SolidColorBrush x:Key="KpiTotalLabelBrush" Color="#A1A1AA" />
-    <SolidColorBrush x:Key="KpiTotalValueBrush" Color="#F4F4F5" />
+    <SolidColorBrush x:Key="KpiTotalBgBrush" Color="#27272A" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiTotalBorderBrush" Color="#3F3F46" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiTotalLabelBrush" Color="#A1A1AA" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiTotalValueBrush" Color="#F4F4F5" po:Freeze="True" />
 
-    <SolidColorBrush x:Key="KpiRunBgBrush" Color="#132E24" />
-    <SolidColorBrush x:Key="KpiRunBorderBrush" Color="#059669" />
-    <SolidColorBrush x:Key="KpiRunLabelBrush" Color="#A7F3D0" />
-    <SolidColorBrush x:Key="KpiRunValueBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="KpiRunBgBrush" Color="#132E24" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiRunBorderBrush" Color="#059669" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiRunLabelBrush" Color="#A7F3D0" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiRunValueBrush" Color="#34D399" po:Freeze="True" />
 
-    <SolidColorBrush x:Key="KpiIdleBgBrush" Color="#27272A" />
-    <SolidColorBrush x:Key="KpiIdleBorderBrush" Color="#3F3F46" />
-    <SolidColorBrush x:Key="KpiIdleLabelBrush" Color="#A1A1AA" />
-    <SolidColorBrush x:Key="KpiIdleValueBrush" Color="#F4F4F5" />
+    <SolidColorBrush x:Key="KpiIdleBgBrush" Color="#27272A" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiIdleBorderBrush" Color="#3F3F46" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiIdleLabelBrush" Color="#A1A1AA" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiIdleValueBrush" Color="#F4F4F5" po:Freeze="True" />
 
-    <SolidColorBrush x:Key="KpiErrorBgBrush" Color="#3F1414" />
-    <SolidColorBrush x:Key="KpiErrorBorderBrush" Color="#7F1D1D" />
-    <SolidColorBrush x:Key="KpiErrorLabelBrush" Color="#FECDD3" />
-    <SolidColorBrush x:Key="KpiErrorValueBrush" Color="#EF4444" />
+    <SolidColorBrush x:Key="KpiErrorBgBrush" Color="#3F1414" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiErrorBorderBrush" Color="#7F1D1D" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiErrorLabelBrush" Color="#FECDD3" po:Freeze="True" />
+    <SolidColorBrush x:Key="KpiErrorValueBrush" Color="#EF4444" po:Freeze="True" />
 
     <!-- ==================== BRAND & STATUS BAR TOKENS (DARK) ==================== -->
-    <SolidColorBrush x:Key="BrandBadgeBgBrush" Color="#102A36" />
-    <SolidColorBrush x:Key="BrandBadgeBorderBrush" Color="#0284C7" />
-    <SolidColorBrush x:Key="BrandBadgeFgBrush" Color="#06B6D4" />
-    <SolidColorBrush x:Key="BrandTagBgBrush" Color="#27272A" />
-    <SolidColorBrush x:Key="BrandTagFgBrush" Color="#06B6D4" />
-    <SolidColorBrush x:Key="StatusReadyBgBrush" Color="#132E24" />
-    <SolidColorBrush x:Key="StatusReadyBorderBrush" Color="#059669" />
-    <SolidColorBrush x:Key="StatusReadyFgBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="BrandBadgeBgBrush" Color="#102A36" po:Freeze="True" />
+    <SolidColorBrush x:Key="BrandBadgeBorderBrush" Color="#0284C7" po:Freeze="True" />
+    <SolidColorBrush x:Key="BrandBadgeFgBrush" Color="#06B6D4" po:Freeze="True" />
+    <SolidColorBrush x:Key="BrandTagBgBrush" Color="#27272A" po:Freeze="True" />
+    <SolidColorBrush x:Key="BrandTagFgBrush" Color="#06B6D4" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusReadyBgBrush" Color="#132E24" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusReadyBorderBrush" Color="#059669" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusReadyFgBrush" Color="#10B981" po:Freeze="True" />
 
     <!-- ==================== DEVICE STATUS BADGES (DARK) ==================== -->
-    <SolidColorBrush x:Key="BadgeRunBgBrush" Color="#132E24" />
-    <SolidColorBrush x:Key="BadgeRunBorderBrush" Color="#059669" />
-    <SolidColorBrush x:Key="BadgeRunFgBrush" Color="#34D399" />
-    <SolidColorBrush x:Key="BadgeRunDotBrush" Color="#10B981" />
+    <SolidColorBrush x:Key="BadgeRunBgBrush" Color="#132E24" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeRunBorderBrush" Color="#059669" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeRunFgBrush" Color="#34D399" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeRunDotBrush" Color="#10B981" po:Freeze="True" />
 
-    <SolidColorBrush x:Key="BadgePauseBgBrush" Color="#362408" />
-    <SolidColorBrush x:Key="BadgePauseBorderBrush" Color="#D97706" />
-    <SolidColorBrush x:Key="BadgePauseFgBrush" Color="#FBBF24" />
-    <SolidColorBrush x:Key="BadgePauseDotBrush" Color="#F59E0B" />
+    <SolidColorBrush x:Key="BadgePauseBgBrush" Color="#362408" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgePauseBorderBrush" Color="#D97706" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgePauseFgBrush" Color="#FBBF24" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgePauseDotBrush" Color="#F59E0B" po:Freeze="True" />
 
-    <SolidColorBrush x:Key="BadgeErrorBgBrush" Color="#3F1414" />
-    <SolidColorBrush x:Key="BadgeErrorBorderBrush" Color="#DC2626" />
-    <SolidColorBrush x:Key="BadgeErrorFgBrush" Color="#F87171" />
-    <SolidColorBrush x:Key="BadgeErrorDotBrush" Color="#EF4444" />
+    <SolidColorBrush x:Key="BadgeErrorBgBrush" Color="#3F1414" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeErrorBorderBrush" Color="#DC2626" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeErrorFgBrush" Color="#F87171" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeErrorDotBrush" Color="#EF4444" po:Freeze="True" />
 
-    <SolidColorBrush x:Key="BadgeIdleBgBrush" Color="#202024" />
-    <SolidColorBrush x:Key="BadgeIdleBorderBrush" Color="#3F3F46" />
-    <SolidColorBrush x:Key="BadgeIdleFgBrush" Color="#A1A1AA" />
-    <SolidColorBrush x:Key="BadgeIdleDotBrush" Color="#71717A" />
+    <SolidColorBrush x:Key="BadgeIdleBgBrush" Color="#202024" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeIdleBorderBrush" Color="#3F3F46" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeIdleFgBrush" Color="#A1A1AA" po:Freeze="True" />
+    <SolidColorBrush x:Key="BadgeIdleDotBrush" Color="#71717A" po:Freeze="True" />
 
     <!-- ==================== MODERN SCROLLBAR STYLE ==================== -->
     <Style x:Key="ScrollBarThumb" TargetType="{x:Type Thumb}">

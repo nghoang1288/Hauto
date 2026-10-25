@@ -47,65 +47,162 @@ namespace Hauto.Model
             get => _IsSelected;
             set
             {
-                if (_IsSelected != value)
-                {
-                    _IsSelected = value;
-                    OnPropertyChanged();
-                }
+                if (_IsSelected == value) return;
+                _IsSelected = value;
+                OnPropertyChanged();
             }
         }
 
         public string RunningWorkflowDisplay => string.IsNullOrWhiteSpace(_CurrentWorkflow) ? "—" : _CurrentWorkflow;
 
+        [Newtonsoft.Json.JsonIgnore]
+        public int ConsecutiveOfflineScans { get; set; }
+
         private int _Index;
-        public int Index { get => _Index; set { _Index = value; OnPropertyChanged(); } }
+        public int Index
+        {
+            get => _Index;
+            set
+            {
+                if (_Index == value) return;
+                _Index = value;
+                OnPropertyChanged();
+            }
+        }
 
         private string _Name = string.Empty;
-        public string Name { get => _Name; set { _Name = value; OnPropertyChanged(); } }
+        public string Name
+        {
+            get => _Name;
+            set
+            {
+                if (_Name == value) return;
+                _Name = value;
+                OnPropertyChanged();
+            }
+        }
+
         private string _GroupName = "Mặc định";
-        public string GroupName { get => _GroupName; set { _GroupName = string.IsNullOrWhiteSpace(value) ? "Mặc định" : value.Trim(); OnPropertyChanged(); } }
+        public string GroupName
+        {
+            get => _GroupName;
+            set
+            {
+                var trimmed = string.IsNullOrWhiteSpace(value) ? "Mặc định" : value.Trim();
+                if (_GroupName == trimmed) return;
+                _GroupName = trimmed;
+                OnPropertyChanged();
+            }
+        }
 
         private string _Serial = string.Empty;
-        public string Serial { get => _Serial; set { _Serial = value; OnPropertyChanged(); } }
+        public string Serial
+        {
+            get => _Serial;
+            set
+            {
+                if (_Serial == value) return;
+                _Serial = value;
+                OnPropertyChanged();
+            }
+        }
 
         private string _DeviceType = "Emulator";
-        public string DeviceType { get => _DeviceType; set { _DeviceType = value; OnPropertyChanged(); } }
+        public string DeviceType
+        {
+            get => _DeviceType;
+            set
+            {
+                if (_DeviceType == value) return;
+                _DeviceType = value;
+                OnPropertyChanged();
+            }
+        }
 
         private string _Endpoint = string.Empty;
-        public string Endpoint { get => _Endpoint; set { _Endpoint = value; OnPropertyChanged(); } }
+        public string Endpoint
+        {
+            get => _Endpoint;
+            set
+            {
+                if (_Endpoint == value) return;
+                _Endpoint = value;
+                OnPropertyChanged();
+            }
+        }
 
         private string _Model = string.Empty;
-        public string Model { get => _Model; set { _Model = value; OnPropertyChanged(); } }
+        public string Model
+        {
+            get => _Model;
+            set
+            {
+                if (_Model == value) return;
+                _Model = value;
+                OnPropertyChanged();
+            }
+        }
 
         private bool _IsEmulator = true;
-        public bool IsEmulator { get => _IsEmulator; set { _IsEmulator = value; OnPropertyChanged(); } }
+        public bool IsEmulator
+        {
+            get => _IsEmulator;
+            set
+            {
+                if (_IsEmulator == value) return;
+                _IsEmulator = value;
+                OnPropertyChanged();
+            }
+        }
 
         private string _CpuUsage = "—";
         public string CpuUsage
         {
             get => _CpuUsage;
-            set { _CpuUsage = value ?? "—"; OnPropertyChanged(); }
+            set
+            {
+                var val = value ?? "—";
+                if (_CpuUsage == val) return;
+                _CpuUsage = val;
+                OnPropertyChanged();
+            }
         }
 
         private string _RamUsage = "—";
         public string RamUsage
         {
             get => _RamUsage;
-            set { _RamUsage = value ?? "—"; OnPropertyChanged(); }
+            set
+            {
+                var val = value ?? "—";
+                if (_RamUsage == val) return;
+                _RamUsage = val;
+                OnPropertyChanged();
+            }
         }
 
         private double _CpuPercent = 0.0;
         public double CpuPercent
         {
             get => _CpuPercent;
-            set { _CpuPercent = value; OnPropertyChanged(); }
+            set
+            {
+                if (Math.Abs(_CpuPercent - value) < 0.001) return;
+                _CpuPercent = value;
+                OnPropertyChanged();
+            }
         }
 
         private double _RamMb = 0.0;
         public double RamMb
         {
             get => _RamMb;
-            set { _RamMb = value; OnPropertyChanged(); }
+            set
+            {
+                if (Math.Abs(_RamMb - value) < 0.01) return;
+                _RamMb = value;
+                OnPropertyChanged();
+            }
         }
 
         private string _CurrentWorkflow = string.Empty;
@@ -114,7 +211,8 @@ namespace Hauto.Model
             get => _CurrentWorkflow;
             set
             {
-                _CurrentWorkflow = value;
+                if (string.Equals(_CurrentWorkflow, value, StringComparison.Ordinal)) return;
+                _CurrentWorkflow = value ?? string.Empty;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(RunningWorkflowDisplay));
@@ -129,7 +227,8 @@ namespace Hauto.Model
             get => _Status;
             set
             {
-                _Status = value;
+                if (string.Equals(_Status, value, StringComparison.Ordinal)) return;
+                _Status = value ?? string.Empty;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(DisplayStatus));
                 OnPropertyChanged(nameof(IsRunning));
@@ -261,18 +360,45 @@ namespace Hauto.Model
             OnPropertyChanged(nameof(ActiveActionsVisibility));
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Brush> _themeBrushCache = new();
+
+        public static void ClearThemeBrushCache()
+        {
+            _themeBrushCache.Clear();
+        }
+
         private static Brush GetThemeBrush(string key, Brush fallback)
         {
+            if (_themeBrushCache.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
             if (System.Windows.Application.Current != null &&
                 System.Windows.Application.Current.TryFindResource(key) is Brush brush)
             {
+                if (brush.CanFreeze && !brush.IsFrozen)
+                {
+                    try { brush.Freeze(); } catch { }
+                }
+                _themeBrushCache[key] = brush;
                 return brush;
             }
+            _themeBrushCache[key] = fallback;
             return fallback;
         }
 
         private string _Username = string.Empty;
-        public string Username { get => _Username; set { _Username = value; OnPropertyChanged(); } }
+        public string Username
+        {
+            get => _Username;
+            set
+            {
+                if (_Username == value) return;
+                _Username = value;
+                OnPropertyChanged();
+            }
+        }
 
         private AdbClient? _Client;
         public AdbClient? Client

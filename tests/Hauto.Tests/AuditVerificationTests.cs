@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Auto_LDPlayer;
 using Emgu.CV;
 using Emgu.CV.CvEnum;
+using Emgu.CV.Structure;
 using Hauto.Model;
 using Hauto.Services;
 using Hauto.ViewModel;
@@ -288,7 +289,7 @@ namespace Hauto.Tests
         }
 
         [Fact]
-        public void Test11_ThrottleSemaphore_DoesNotMatch_WhenNoPermit()
+        public async Task Test11_ThrottleSemaphore_DoesNotMatch_WhenNoPermit()
         {
             using var large = new Mat(700, 700, DepthType.Cv8U, 3);
             var data = new byte[large.Step * large.Height];
@@ -307,9 +308,28 @@ namespace Hauto.Tests
             sem.Wait();
             try
             {
-                var found = LDPlayer.FindOutPoint(large, template, 0.9, null);
-                // When permits are held, FindOutPoint must return NULL without matching
+                var found = LDPlayer.FindOutPoint(large, template, 0.9, null, out var status);
+                // When permits are held, FindOutPoint must return NULL without matching AND status == ImageMatchStatus.Busy
                 Assert.Null(found);
+                Assert.Equal(ImageMatchStatus.Busy, status);
+
+                var profile = new ProfileDetail { Name = "BusyTestProfile" };
+                var parser = new PythonLikeWorkflowParser();
+                var script = parser.Parse("if not_exists(\"skip\"):\n    status(\"WRONG_BRANCH\")");
+                var runContext = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "TestWorkflow")
+                {
+                    CurrentScreenMat = large
+                };
+                Func<PauseTokenSource, CancellationToken, Task<bool>> scanGate = async (s, t) =>
+                {
+                    await s.Token.PauseIfRequestedAsync(t);
+                    return true;
+                };
+
+                var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+                await (Task)engineMethod.Invoke(null, new object[] { script.Steps, runContext, scanGate })!;
+
+                Assert.NotEqual("WRONG_BRANCH", profile.Status);
             }
             finally
             {
@@ -318,21 +338,80 @@ namespace Hauto.Tests
         }
 
         [Fact]
-        public void Test12_MuMuMacro_Replay_Respects_Orientation_And_Type()
+        public async Task Test12_MuMuMacro_Replay_Respects_Orientation_And_Type()
         {
-            var macro = new MuMuMacro
+            var (w, h) = MuMuMacroService.ParseScreenDimensions("Physical size: 900x1600\nOverride size: 720x1280");
+            Assert.Equal(720, w);
+            Assert.Equal(1280, h);
+
+            // 1. Single tap at (0.5, 0.5) on portrait 900x1600 (without jitter) -> exactly 1 tap at (450, 800)
+            var tapMacro = new MuMuMacro
+            {
+                Name = "TapTest",
+                Actions = new List<MuMuMacroAction>
+                {
+                    new() { TimingMs = 0, Type = "down_rel", NormX = 0.5, NormY = 0.5, HasPoint = true }
+                }
+            };
+
+            var tapPoints = new List<Point>();
+            await MuMuMacroService.ReplayMacroActionsAsync(
+                tapMacro,
+                screenWidth: 900,
+                screenHeight: 1600,
+                speed: 1.0,
+                humanJitter: false,
+                defaultJitter: 0,
+                tapAction: pt =>
+                {
+                    tapPoints.Add(pt);
+                    return Task.CompletedTask;
+                },
+                swipeAction: null,
+                cancellationToken: CancellationToken.None);
+
+            Assert.Single(tapPoints);
+            Assert.Equal(new Point(450, 800), tapPoints[0]);
+
+            // 2. Drag sequence: down_rel (0.2, 0.2) -> move_rel (0.5, 0.5) -> up_rel (0.8, 0.8)
+            // -> no discrete taps, exactly 1 swipeAction from (180, 320) to (720, 1280)
+            var dragMacro = new MuMuMacro
             {
                 Name = "DragTest",
                 Actions = new List<MuMuMacroAction>
                 {
-                    new() { TimingMs = 10, Type = "down_rel", NormX = 0.5, NormY = 0.5, HasPoint = true },
-                    new() { TimingMs = 20, Type = "move_rel", NormX = 0.6, NormY = 0.6, HasPoint = true },
-                    new() { TimingMs = 30, Type = "up_rel", NormX = 0.7, NormY = 0.7, HasPoint = true }
+                    new() { TimingMs = 0, Type = "down_rel", NormX = 0.2, NormY = 0.2, HasPoint = true },
+                    new() { TimingMs = 0, Type = "move_rel", NormX = 0.5, NormY = 0.5, HasPoint = true },
+                    new() { TimingMs = 0, Type = "up_rel", NormX = 0.8, NormY = 0.8, HasPoint = true }
                 }
             };
 
-            // In MuMuMacroService, move_rel and up_rel must be skipped from discrete clicks
-            Assert.Equal(3, macro.Actions.Count);
+            var discreteTaps = new List<Point>();
+            var swipes = new List<(Point Start, Point End, long Duration)>();
+
+            await MuMuMacroService.ReplayMacroActionsAsync(
+                dragMacro,
+                screenWidth: 900,
+                screenHeight: 1600,
+                speed: 1.0,
+                humanJitter: false,
+                defaultJitter: 0,
+                tapAction: pt =>
+                {
+                    discreteTaps.Add(pt);
+                    return Task.CompletedTask;
+                },
+                swipeAction: (p1, p2, dur) =>
+                {
+                    swipes.Add((p1, p2, dur));
+                    return Task.CompletedTask;
+                },
+                cancellationToken: CancellationToken.None);
+
+            Assert.Empty(discreteTaps);
+            Assert.Single(swipes);
+            Assert.Equal(new Point(180, 320), swipes[0].Start);
+            Assert.Equal(new Point(720, 1280), swipes[0].End);
         }
 
         [Fact]
@@ -425,6 +504,85 @@ namespace Hauto.Tests
             Assert.True(deleted);
 
             Assert.Null(SettingsService.TryReadWorkflowFile(testWf));
+        }
+
+        [Fact]
+        public async Task Test19_ScanBlock_DirectCommand_ExitsScan_And_ExecutesFollowingSteps()
+        {
+            var profile = new ProfileDetail { Name = "ScanStepTestProfile" };
+            var recordedStatuses = new List<string>();
+            profile.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ProfileDetail.Status))
+                {
+                    recordedStatuses.Add(profile.Status);
+                }
+            };
+
+            using var dummyMat = new Mat(100, 100, DepthType.Cv8U, 3);
+
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("scan:\n    status(\"in_scan_1\")\n    status(\"in_scan_2\")\nstatus(\"after_scan\")");
+
+            var runContext = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "TestWorkflow")
+            {
+                CurrentScreenMat = dummyMat
+            };
+
+            Func<PauseTokenSource, CancellationToken, Task<bool>> scanGate = async (s, t) =>
+            {
+                await s.Token.PauseIfRequestedAsync(t);
+                return true;
+            };
+
+            var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            await (Task)engineMethod.Invoke(null, new object[] { script.Steps, runContext, scanGate })!;
+
+            Assert.Contains("in_scan_1", recordedStatuses);
+            Assert.DoesNotContain("in_scan_2", recordedStatuses);
+            Assert.Equal("after_scan", profile.Status);
+        }
+
+        [Fact]
+        public void Test20_SpatialCache_IsolatedPerProfile()
+        {
+            using var screenA = new Mat(1000, 1000, DepthType.Cv8U, 3);
+            using var screenB = new Mat(1000, 1000, DepthType.Cv8U, 3);
+            screenA.SetTo(new MCvScalar(0, 0, 0));
+            screenB.SetTo(new MCvScalar(0, 0, 0));
+
+            using var template = ImageMatchingService.Instance.GetTemplateMat("skip");
+            Assert.NotNull(template);
+
+            using var roiA = new Mat(screenA, new Rectangle(100, 100, template.Width, template.Height));
+            template.CopyTo(roiA);
+
+            using var roiB = new Mat(screenB, new Rectangle(600, 600, template.Width, template.Height));
+            template.CopyTo(roiB);
+
+            var outcomeA = ImageMatchingService.Instance.MatchLocation(screenA, "skip", null, false, 0.9, null, "ProfileA");
+            var outcomeB = ImageMatchingService.Instance.MatchLocation(screenB, "skip", null, false, 0.9, null, "ProfileB");
+
+            Assert.Equal(ImageMatchStatus.Found, outcomeA.Status);
+            Assert.Equal(ImageMatchStatus.Found, outcomeB.Status);
+
+            int expectedCenterX_A = 100 + (template.Width / 2);
+            int expectedCenterY_A = 100 + (template.Height / 2);
+            int expectedCenterX_B = 600 + (template.Width / 2);
+            int expectedCenterY_B = 600 + (template.Height / 2);
+
+            Assert.Equal(expectedCenterX_A, outcomeA.Location.X);
+            Assert.Equal(expectedCenterY_A, outcomeA.Location.Y);
+            Assert.Equal(expectedCenterX_B, outcomeB.Location.X);
+            Assert.Equal(expectedCenterY_B, outcomeB.Location.Y);
+
+            var cacheField = typeof(ImageMatchingService).GetField("_lastFoundLocations", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            var cache = (System.Collections.Concurrent.ConcurrentDictionary<string, Point>)cacheField.GetValue(ImageMatchingService.Instance)!;
+
+            Assert.True(cache.TryGetValue("ProfileA::skip", out var cachedPtA));
+            Assert.True(cache.TryGetValue("ProfileB::skip", out var cachedPtB));
+            Assert.Equal(new Point(expectedCenterX_A, expectedCenterY_A), cachedPtA);
+            Assert.Equal(new Point(expectedCenterX_B, expectedCenterY_B), cachedPtB);
         }
     }
 }

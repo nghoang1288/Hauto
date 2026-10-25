@@ -179,6 +179,214 @@ namespace Hauto.Services
             }
         }
 
+        internal static (int Width, int Height) ParseScreenDimensions(string wmOutput, int defaultWidth = 1600, int defaultHeight = 900)
+        {
+            if (string.IsNullOrWhiteSpace(wmOutput))
+            {
+                return (defaultWidth, defaultHeight);
+            }
+
+            var overrideMatch = Regex.Match(wmOutput, @"Override size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
+            var physicalMatch = Regex.Match(wmOutput, @"Physical size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
+            var match = overrideMatch.Success ? overrideMatch : physicalMatch;
+            if (match.Success &&
+                int.TryParse(match.Groups[1].Value, out int width) &&
+                int.TryParse(match.Groups[2].Value, out int height) &&
+                width > 0 && height > 0)
+            {
+                return (width, height);
+            }
+            return (defaultWidth, defaultHeight);
+        }
+
+        internal static async Task<bool> ReplayMacroActionsAsync(
+            MuMuMacro macro,
+            int screenWidth,
+            int screenHeight,
+            double speed,
+            bool humanJitter,
+            int defaultJitter,
+            Func<Point, Task> tapAction,
+            Func<Point, Point, long, Task>? swipeAction,
+            CancellationToken cancellationToken)
+        {
+            if (macro == null || macro.Actions.Count == 0)
+            {
+                return true;
+            }
+
+            if (speed <= 0.05) speed = 1.0;
+            double timingMultiplier = 1.0 / speed;
+
+            for (int i = 0; i < macro.Actions.Count; i++)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+
+                var action = macro.Actions[i];
+
+                // Bỏ qua "move_rel" và "up_rel" đứng lẻ
+                if (string.Equals(action.Type, "move_rel", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(action.Type, "up_rel", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (string.Equals(action.Type, "down_rel", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Kiểm tra xem các bước kế tiếp có "move_rel" kết thúc bởi "up_rel" không
+                    int j = i + 1;
+                    bool hasMove = false;
+                    int lastPointIndex = i;
+                    long durationMs = 0;
+
+                    while (j < macro.Actions.Count)
+                    {
+                        var nextAct = macro.Actions[j];
+                        if (string.Equals(nextAct.Type, "move_rel", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasMove = true;
+                            if (nextAct.HasPoint)
+                            {
+                                lastPointIndex = j;
+                            }
+                            durationMs += (long)Math.Round(nextAct.TimingMs * timingMultiplier);
+                            j++;
+                        }
+                        else if (string.Equals(nextAct.Type, "up_rel", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (nextAct.HasPoint)
+                            {
+                                lastPointIndex = j;
+                            }
+                            durationMs += (long)Math.Round(nextAct.TimingMs * timingMultiplier);
+                            break;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+
+                    bool isGesture = hasMove && j < macro.Actions.Count && string.Equals(macro.Actions[j].Type, "up_rel", StringComparison.OrdinalIgnoreCase);
+                    if (isGesture)
+                    {
+                        int x1 = (int)Math.Round(action.NormX * screenWidth);
+                        int y1 = (int)Math.Round(action.NormY * screenHeight);
+
+                        var endAct = macro.Actions[lastPointIndex];
+                        int x2 = (int)Math.Round(endAct.NormX * screenWidth);
+                        int y2 = (int)Math.Round(endAct.NormY * screenHeight);
+
+                        if (humanJitter && defaultJitter > 0)
+                        {
+                            x1 += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                            y1 += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                            x2 += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                            y2 += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                        }
+
+                        x1 = Math.Clamp(x1, 0, screenWidth - 1);
+                        y1 = Math.Clamp(y1, 0, screenHeight - 1);
+                        x2 = Math.Clamp(x2, 0, screenWidth - 1);
+                        y2 = Math.Clamp(y2, 0, screenHeight - 1);
+
+                        double distance = Math.Sqrt(Math.Pow(x2 - x1, 2) + Math.Pow(y2 - y1, 2));
+                        if (distance > 10)
+                        {
+                            if (action.TimingMs > 0)
+                            {
+                                int delayMs = (int)Math.Round(action.TimingMs * timingMultiplier);
+                                if (delayMs > 0)
+                                {
+                                    await Task.Delay(delayMs, cancellationToken);
+                                }
+                            }
+
+                            if (cancellationToken.IsCancellationRequested)
+                            {
+                                return false;
+                            }
+
+                            if (swipeAction != null)
+                            {
+                                await swipeAction(new Point(x1, y1), new Point(x2, y2), Math.Max(100, durationMs));
+                            }
+
+                            // Nhảy index i qua cụm gesture đó
+                            i = j;
+                            continue;
+                        }
+                    }
+
+                    // Nếu chỉ là "down_rel" đơn lẻ (tap) hoặc khoảng cách <= 10px:
+                    if (action.TimingMs > 0)
+                    {
+                        int delayMs = (int)Math.Round(action.TimingMs * timingMultiplier);
+                        if (delayMs > 0)
+                        {
+                            await Task.Delay(delayMs, cancellationToken);
+                        }
+                    }
+
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
+
+                    int tapX = (int)Math.Round(action.NormX * screenWidth);
+                    int tapY = (int)Math.Round(action.NormY * screenHeight);
+
+                    if (humanJitter && defaultJitter > 0)
+                    {
+                        tapX += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                        tapY += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                    }
+
+                    tapX = Math.Clamp(tapX, 0, screenWidth - 1);
+                    tapY = Math.Clamp(tapY, 0, screenHeight - 1);
+
+                    await tapAction(new Point(tapX, tapY));
+                    continue;
+                }
+
+                if (action.HasPoint)
+                {
+                    if (action.TimingMs > 0)
+                    {
+                        int delayMs = (int)Math.Round(action.TimingMs * timingMultiplier);
+                        if (delayMs > 0)
+                        {
+                            await Task.Delay(delayMs, cancellationToken);
+                        }
+                    }
+
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
+
+                    int x = (int)Math.Round(action.NormX * screenWidth);
+                    int y = (int)Math.Round(action.NormY * screenHeight);
+
+                    if (humanJitter && defaultJitter > 0)
+                    {
+                        x += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                        y += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
+                    }
+
+                    x = Math.Clamp(x, 0, screenWidth - 1);
+                    y = Math.Clamp(y, 0, screenHeight - 1);
+
+                    await tapAction(new Point(x, y));
+                }
+            }
+
+            return true;
+        }
+
         public async Task<bool> ReplayMacroAsync(
             ProfileDetail profile,
             string macroName,
@@ -199,25 +407,14 @@ namespace Hauto.Services
                 return false;
             }
 
-            if (speed <= 0.05) speed = 1.0;
-            double timingMultiplier = 1.0 / speed;
-
             // Get device screen dimensions (respect override size and actual orientation)
             int screenWidth = 1600;
             int screenHeight = 900;
             try
             {
                 var receiver = new AdvancedSharpAdbClient.ConsoleOutputReceiver();
-                profile.Client.ExecuteRemoteCommand("wm size", profile.Device, receiver);
-                string wmOutput = receiver.ToString();
-                var overrideMatch = Regex.Match(wmOutput, @"Override size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
-                var physicalMatch = Regex.Match(wmOutput, @"Physical size:\s*(\d+)x(\d+)", RegexOptions.IgnoreCase);
-                var match = overrideMatch.Success ? overrideMatch : physicalMatch;
-                if (match.Success)
-                {
-                    screenWidth = int.Parse(match.Groups[1].Value);
-                    screenHeight = int.Parse(match.Groups[2].Value);
-                }
+                await profile.Client.ExecuteRemoteCommandAsync("wm size", profile.Device, receiver, cancellationToken);
+                (screenWidth, screenHeight) = ParseScreenDimensions(receiver.ToString(), screenWidth, screenHeight);
             }
             catch
             {
@@ -225,54 +422,30 @@ namespace Hauto.Services
 
             profile.Status = $"Replaying MuMu macro: {macro.Name} ({speed:0.##}x)...";
 
-            foreach (var action in macro.Actions)
+            bool success = await ReplayMacroActionsAsync(
+                macro,
+                screenWidth,
+                screenHeight,
+                speed,
+                humanJitter,
+                defaultJitter,
+                tapAction: pt =>
+                {
+                    profile.Client.Click(profile.Device, pt);
+                    return Task.CompletedTask;
+                },
+                swipeAction: (p1, p2, dur) =>
+                {
+                    profile.Client.Swipe(profile.Device, p1.X, p1.Y, p2.X, p2.Y, dur);
+                    return Task.CompletedTask;
+                },
+                cancellationToken: cancellationToken);
+
+            if (success)
             {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return false;
-                }
-
-                if (action.TimingMs > 0)
-                {
-                    int delayMs = (int)Math.Round(action.TimingMs * timingMultiplier);
-                    if (delayMs > 0)
-                    {
-                        await Task.Delay(delayMs, cancellationToken);
-                    }
-                }
-
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return false;
-                }
-
-                if (action.HasPoint)
-                {
-                    // Do not blindly turn gesture moves/releases into discrete taps
-                    if (string.Equals(action.Type, "move_rel", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(action.Type, "up_rel", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    int x = (int)Math.Round(action.NormX * screenWidth);
-                    int y = (int)Math.Round(action.NormY * screenHeight);
-
-                    if (humanJitter && defaultJitter > 0)
-                    {
-                        x += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
-                        y += Random.Shared.Next(-defaultJitter, defaultJitter + 1);
-                    }
-
-                    x = Math.Clamp(x, 0, screenWidth - 1);
-                    y = Math.Clamp(y, 0, screenHeight - 1);
-
-                    profile.Client.Click(profile.Device, new Point(x, y));
-                }
+                profile.Status = $"Finished macro {macro.Name}";
             }
-
-            profile.Status = $"Finished macro {macro.Name}";
-            return true;
+            return success;
         }
 
         public static bool RunMuMuMacroNative(int vmIndex, string macroName)

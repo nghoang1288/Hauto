@@ -78,13 +78,15 @@ namespace Hauto.Services
                         }
                     }
 
+                    bool isNewFb = false;
                     if (profile.Framebuffer == null || profile.Framebuffer.Device != profile.Device)
                     {
                         profile.DisposeFramebuffer();
                         profile.Framebuffer = profile.Client!.CreateRefreshableFramebuffer(profile.Device!);
+                        isNewFb = true;
                     }
 
-                    await profile.Framebuffer.RefreshAsync(false, cancellationToken);
+                    await profile.Framebuffer.RefreshAsync(isNewFb, cancellationToken);
                     var fb = profile.Framebuffer;
                     if (fb != null && fb.Data != null && fb.Data.Length > 0 && fb.Header.Width > 0 && fb.Header.Height > 0)
                     {
@@ -98,28 +100,36 @@ namespace Hauto.Services
                         Marshal.Copy(fb.Data, 0, rawMat.DataPointer, copyLen);
 
                         var bgrMat = new Mat();
-                        if (channels == 4)
+                        try
                         {
-                            bool isRgba = fb.Header.Red.Offset == 0;
-                            CvInvoke.CvtColor(rawMat, bgrMat, isRgba ? ColorConversion.Rgba2Bgr : ColorConversion.Bgra2Bgr);
-                        }
-                        else if (channels == 3)
-                        {
-                            bool isRgb = fb.Header.Red.Offset == 0;
-                            if (isRgb)
+                            if (channels == 4)
                             {
-                                CvInvoke.CvtColor(rawMat, bgrMat, ColorConversion.Rgb2Bgr);
+                                bool isRgba = fb.Header.Red.Offset == 0;
+                                CvInvoke.CvtColor(rawMat, bgrMat, isRgba ? ColorConversion.Rgba2Bgr : ColorConversion.Bgra2Bgr);
+                            }
+                            else if (channels == 3)
+                            {
+                                bool isRgb = fb.Header.Red.Offset == 0;
+                                if (isRgb)
+                                {
+                                    CvInvoke.CvtColor(rawMat, bgrMat, ColorConversion.Rgb2Bgr);
+                                }
+                                else
+                                {
+                                    rawMat.CopyTo(bgrMat);
+                                }
                             }
                             else
                             {
                                 rawMat.CopyTo(bgrMat);
                             }
+                            return bgrMat;
                         }
-                        else
+                        catch
                         {
-                            rawMat.CopyTo(bgrMat);
+                            bgrMat.Dispose();
+                            throw;
                         }
-                        return bgrMat;
                     }
                 }
                 catch (OperationCanceledException)
@@ -193,13 +203,15 @@ namespace Hauto.Services
                     // Stage 1: Reusable Framebuffer capture (fastest in-memory capture)
                     try
                     {
+                        bool isNewFb = false;
                         if (profile.Framebuffer == null || profile.Framebuffer.Device != profile.Device)
                         {
                             profile.DisposeFramebuffer();
                             profile.Framebuffer = profile.Client!.CreateRefreshableFramebuffer(profile.Device!);
+                            isNewFb = true;
                         }
 
-                        await profile.Framebuffer.RefreshAsync(false, cancellationToken);
+                        await profile.Framebuffer.RefreshAsync(isNewFb, cancellationToken);
                         return profile.Framebuffer?.ToImage();
                     }
                     catch (OperationCanceledException)
@@ -427,6 +439,10 @@ namespace Hauto.Services
                     CreateNoWindow = true
                 };
 
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+                var linkedToken = timeoutCts.Token;
+
                 using var process = new Process { StartInfo = startInfo };
                 if (!process.Start())
                 {
@@ -434,7 +450,7 @@ namespace Hauto.Services
                 }
 
                 using var ms = new MemoryStream();
-                using var reg = cancellationToken.Register(() =>
+                using var reg = linkedToken.Register(() =>
                 {
                     try
                     {
@@ -448,8 +464,10 @@ namespace Hauto.Services
                     }
                 });
 
-                await process.StandardOutput.BaseStream.CopyToAsync(ms, cancellationToken);
-                await process.WaitForExitAsync(cancellationToken);
+                var stderrTask = process.StandardError.ReadToEndAsync(linkedToken);
+                var stdoutTask = process.StandardOutput.BaseStream.CopyToAsync(ms, linkedToken);
+                await Task.WhenAll(stdoutTask, stderrTask);
+                await process.WaitForExitAsync(linkedToken);
 
                 if (ms.Length > 0)
                 {
@@ -457,6 +475,11 @@ namespace Hauto.Services
                     using var original = new Bitmap(ms);
                     return new Bitmap(original);
                 }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                AppLogger.LogWarn($"CaptureViaExecOutAsync timed out for {serial}");
+                return null;
             }
             catch (OperationCanceledException)
             {

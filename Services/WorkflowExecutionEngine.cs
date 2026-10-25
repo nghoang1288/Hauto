@@ -40,7 +40,7 @@ namespace Hauto.Services
                     case WorkflowCommandStep commandStep:
                         if (await ExecuteWorkflowCommandAsync(commandStep.Command, context, waitForScanCycle) && context.IsScanning)
                         {
-                            return WorkflowSignal.ContinueLoop;
+                            context.ActionExecutedInScan = true;
                         }
                         break;
 
@@ -77,7 +77,7 @@ namespace Hauto.Services
                         {
                             return WorkflowSignal.Stop;
                         }
-                        using (var screenMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken))
+                        using (var screenMat = context.CurrentScreenMat != null ? context.CurrentScreenMat.Clone() : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken))
                         {
                             if (screenMat == null || screenMat.IsEmpty)
                             {
@@ -248,10 +248,10 @@ namespace Hauto.Services
                 var region = GetRegionArgument(command);
                 double percent = GetNumberKeyword(command, "percent", 0.9);
                 bool randomClick = GetBooleanKeyword(command, "random", true);
-                Point location;
+                ImageMatchOutcome outcome;
                 if (context.CurrentScreenMat != null)
                 {
-                    location = ImageMatchingService.Instance.GetLocation(context.CurrentScreenMat, imageName, region, randomClick, percent, context.WorkflowName);
+                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
                 }
                 else
                 {
@@ -260,13 +260,24 @@ namespace Hauto.Services
                     {
                         return false;
                     }
-                    location = ImageMatchingService.Instance.GetLocation(ownedMat, imageName, region, randomClick, percent, context.WorkflowName);
+                    outcome = ImageMatchingService.Instance.MatchLocation(ownedMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
                 }
-                if (location == Point.Empty)
+                if (outcome.Status == ImageMatchStatus.Busy)
+                {
+                    context.Profile.Status = $"Busy matching {imageName}";
+                    return false;
+                }
+                if (outcome.Status == ImageMatchStatus.Error)
+                {
+                    context.Profile.Status = $"Match error {imageName}";
+                    return false;
+                }
+                if (outcome.Status != ImageMatchStatus.Found)
                 {
                     context.Profile.Status = $"Not found {imageName}";
                     return false;
                 }
+                var location = outcome.Location;
 
                 // Default human jitter and micro-delay
                 var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
@@ -339,10 +350,10 @@ namespace Hauto.Services
                     continue;
                 }
                 context.RecordCaptureResult(true);
-                var location = ImageMatchingService.Instance.GetLocation(screenMat, imageName, region, randomClick, percent, context.WorkflowName);
-                if (location != Point.Empty)
+                var outcome = ImageMatchingService.Instance.MatchLocation(screenMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
+                if (outcome.Status == ImageMatchStatus.Found)
                 {
-                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
+                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : outcome.Location;
                     context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
                     await PerformHumanClickAsync(context, actualTap, command);
                     if (context.IsScanning)
@@ -351,6 +362,18 @@ namespace Hauto.Services
                     }
                     await DelayFromKeywordAsync(command, context, "wait");
                     return true;
+                }
+                if (outcome.Status == ImageMatchStatus.Busy)
+                {
+                    context.Profile.Status = $"Busy matching {imageName}";
+                    await DelayFromKeywordAsync(command, context, "wait");
+                    continue;
+                }
+                if (outcome.Status == ImageMatchStatus.Error)
+                {
+                    context.Profile.Status = $"Match error {imageName}";
+                    await DelayFromKeywordAsync(command, context, "wait");
+                    continue;
                 }
                 if (TryGetPointKeyword(command, "miss_tap", out var missTap))
                 {
@@ -635,6 +658,7 @@ namespace Hauto.Services
         {
             Found,
             NotFound,
+            Busy,
             Error
         }
 
@@ -648,7 +672,7 @@ namespace Hauto.Services
             }
 
             var (result, loc) = await EvaluateConditionCoreAsync(command, context);
-            if (result == ConditionMatchResult.Error)
+            if (result == ConditionMatchResult.Error || result == ConditionMatchResult.Busy)
             {
                 return false;
             }
@@ -679,10 +703,10 @@ namespace Hauto.Services
                     return (ConditionMatchResult.Error, Point.Empty);
                 }
 
-                Point loc;
+                ImageMatchOutcome outcome;
                 if (context.CurrentScreenMat != null)
                 {
-                    loc = ImageMatchingService.Instance.GetLocation(context.CurrentScreenMat, imageName, region, false, percent, context.WorkflowName);
+                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, false, percent, context.WorkflowName, context.Profile.Name);
                 }
                 else
                 {
@@ -692,12 +716,27 @@ namespace Hauto.Services
                         context.Profile.Status = "Screen capture failed";
                         return (ConditionMatchResult.Error, Point.Empty);
                     }
-                    loc = ImageMatchingService.Instance.GetLocation(ownedMat, imageName, region, false, percent, context.WorkflowName);
+                    outcome = ImageMatchingService.Instance.MatchLocation(ownedMat, imageName, region, false, percent, context.WorkflowName, context.Profile.Name);
                 }
 
-                bool found = loc != Point.Empty;
-                context.Profile.Status = found ? $"Found {imageName} ({loc.X},{loc.Y})" : $"Not found {imageName}";
-                return (found ? ConditionMatchResult.Found : ConditionMatchResult.NotFound, loc);
+                if (outcome.Status == ImageMatchStatus.Busy)
+                {
+                    context.Profile.Status = $"Busy matching {imageName}";
+                    return (ConditionMatchResult.Busy, Point.Empty);
+                }
+                if (outcome.Status == ImageMatchStatus.Error)
+                {
+                    context.Profile.Status = $"Match error {imageName}";
+                    return (ConditionMatchResult.Error, Point.Empty);
+                }
+                if (outcome.Status == ImageMatchStatus.Found)
+                {
+                    context.Profile.Status = $"Found {imageName} ({outcome.Location.X},{outcome.Location.Y})";
+                    return (ConditionMatchResult.Found, outcome.Location);
+                }
+
+                context.Profile.Status = $"Not found {imageName}";
+                return (ConditionMatchResult.NotFound, Point.Empty);
             }
             catch (Emgu.CV.Util.CvException cvEx)
             {
