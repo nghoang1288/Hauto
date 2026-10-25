@@ -1,6 +1,6 @@
 loop:
     scan:
-        if exists("skip2", region=auto):
+        if exists("skip2", region=auto, percent=0.75):
             tap(1513, 52, wait=1)
             tap(1513, 52, wait=1)
             tap(928, 582, wait=1)
