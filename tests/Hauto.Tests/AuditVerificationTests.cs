@@ -334,6 +334,14 @@ namespace Hauto.Tests
 
             // Valid script
             Assert.True(WorkflowAstValidator.Validate("loop:\n    tap(100, 200)\n    wait(1)", null, out _));
+
+            // Tap inside if exists(...) with or without keywords is completely valid
+            Assert.True(WorkflowAstValidator.Validate("if exists(\"confirm\"):\n    tap()", null, out _));
+            Assert.True(WorkflowAstValidator.Validate("if exists(\"confirm\"):\n    tap(wait=1)", null, out _));
+
+            // Skip workflow should validate cleanly
+            string skipScript = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Workflows", "Skip.txt"));
+            Assert.True(WorkflowAstValidator.Validate(skipScript, "Skip", out var skipErrors), string.Join("; ", skipErrors));
         }
 
         [Fact]

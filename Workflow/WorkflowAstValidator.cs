@@ -63,7 +63,7 @@ namespace Hauto.Workflow
         public static bool Validate(WorkflowScript script, string? workflowContext, out List<string> errors)
         {
             errors = new List<string>();
-            ValidateSteps(script.Steps, workflowContext, inLoopOrScan: false, errors);
+            ValidateSteps(script.Steps, workflowContext, inLoopOrScan: false, inIfExists: false, errors);
             return errors.Count == 0;
         }
 
@@ -71,6 +71,7 @@ namespace Hauto.Workflow
             IReadOnlyList<WorkflowStep> steps,
             string? workflowContext,
             bool inLoopOrScan,
+            bool inIfExists,
             List<string> errors)
         {
             foreach (var step in steps)
@@ -78,20 +79,25 @@ namespace Hauto.Workflow
                 switch (step)
                 {
                     case WorkflowCommandStep commandStep:
-                        ValidateCommand(commandStep.Command, workflowContext, errors);
+                        ValidateCommand(commandStep.Command, workflowContext, inIfExists, errors);
                         break;
 
                     case WorkflowLoopStep loopStep:
-                        ValidateSteps(loopStep.Children, workflowContext, inLoopOrScan: true, errors);
+                        ValidateSteps(loopStep.Children, workflowContext, inLoopOrScan: true, inIfExists, errors);
                         break;
 
                     case WorkflowScanStep scanStep:
-                        ValidateSteps(scanStep.Children, workflowContext, inLoopOrScan: true, errors);
+                        ValidateSteps(scanStep.Children, workflowContext, inLoopOrScan: true, inIfExists, errors);
                         break;
 
                     case WorkflowIfStep ifStep:
-                        ValidateCondition(ifStep.Condition, workflowContext, errors);
-                        ValidateSteps(ifStep.Children, workflowContext, inLoopOrScan, errors);
+                        bool conditionIsExists = ifStep.Condition != null &&
+                            ifStep.Condition.Name.Equals("exists", StringComparison.OrdinalIgnoreCase);
+                        if (ifStep.Condition != null)
+                        {
+                            ValidateCondition(ifStep.Condition, workflowContext, errors);
+                        }
+                        ValidateSteps(ifStep.Children, workflowContext, inLoopOrScan, inIfExists: conditionIsExists, errors);
                         break;
 
                     case WorkflowBreakStep breakStep:
@@ -111,7 +117,11 @@ namespace Hauto.Workflow
             }
         }
 
-        private static void ValidateCommand(WorkflowCommand command, string? workflowContext, List<string> errors)
+        private static void ValidateCommand(
+            WorkflowCommand command,
+            string? workflowContext,
+            bool inIfExists,
+            List<string> errors)
         {
             string name = command.Name.ToLowerInvariant();
             if (!SupportedCommands.Contains(name))
@@ -147,9 +157,26 @@ namespace Hauto.Workflow
 
                 case "tap":
                     bool hasTapKw = command.Keywords.TryGetValue("tap", out var tapVal) && tapVal.TryAsPoint(out _);
-                    if (!hasTapKw && command.Arguments.Count < 1)
+                    if (command.Arguments.Count == 0)
                     {
-                        errors.Add($"Dòng {command.LineNumber}: Lệnh 'tap' yêu cầu tọa độ (x, y) (ví dụ: tap(100, 200) hoặc tap((100, 200))).");
+                        if (!inIfExists && !hasTapKw)
+                        {
+                            errors.Add($"Dòng {command.LineNumber}: Lệnh 'tap()' không tham số chỉ được sử dụng bên trong khối 'if exists(...)'. Nếu đứng độc lập, cần truyền tọa độ tap(x, y).");
+                        }
+                    }
+                    else if (command.Arguments.Count == 1)
+                    {
+                        if (!command.Arguments[0].TryAsPoint(out _))
+                        {
+                            errors.Add($"Dòng {command.LineNumber}: Lệnh 'tap' với 1 tham số yêu cầu dạng điểm (x, y), ví dụ: tap((100, 200)).");
+                        }
+                    }
+                    else if (command.Arguments.Count >= 2)
+                    {
+                        if (command.Arguments[0].Kind != WorkflowValueKind.Number || command.Arguments[1].Kind != WorkflowValueKind.Number)
+                        {
+                            errors.Add($"Dòng {command.LineNumber}: Tọa độ của lệnh 'tap(x, y)' phải là số.");
+                        }
                     }
                     break;
 
@@ -157,9 +184,9 @@ namespace Hauto.Workflow
                 case "sleep":
                 case "random_wait":
                 case "rand_wait":
-                    if (command.Arguments.Count < 1)
+                    if (command.Arguments.Count >= 1 && command.Arguments[0].Kind != WorkflowValueKind.Number)
                     {
-                        errors.Add($"Dòng {command.LineNumber}: Lệnh '{name}' yêu cầu thời gian chờ tính bằng giây (ví dụ: {name}(2) hoặc {name}(1, 3)).");
+                        errors.Add($"Dòng {command.LineNumber}: Thời gian chờ của lệnh '{name}' phải là số.");
                     }
                     break;
 
