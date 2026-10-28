@@ -585,6 +585,12 @@
                                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                   MinColumnWidth="45">
 
+                            <DataGrid.RowStyle>
+                                <Style TargetType="{x:Type DataGridRow}" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <EventSetter Event="PreviewMouseRightButtonDown" Handler="DataGridRow_PreviewMouseRightButtonDown" />
+                                </Style>
+                            </DataGrid.RowStyle>
+
                             <DataGrid.Columns>
 
                                 <!-- Selection CheckBox Column -->
@@ -880,7 +886,12 @@
                                               Command="{Binding RemoveFromGroup_CMD}"
                                               CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
 
-                                    <MenuItem Header="🏷️  Gán nhóm nhanh">
+                                    <MenuItem Header="🏷️  Gán nhóm nhanh"
+                                              Command="{Binding SetGroupCustom_CMD}"
+                                              CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}">
+                                        <MenuItem Header="Nhóm: E7"
+                                                  Command="{Binding SetGroupPreset_CMD}"
+                                                  CommandParameter="E7"/>
                                         <MenuItem Header="Nhóm: Mặc định"
                                                   Command="{Binding SetGroupPreset_CMD}"
                                                   CommandParameter="Mặc định"/>
@@ -896,6 +907,10 @@
                                         <MenuItem Header="Nhóm: Main"
                                                   Command="{Binding SetGroupPreset_CMD}"
                                                   CommandParameter="Main"/>
+                                        <Separator Background="{DynamicResource BorderDarkBrush}"/>
+                                        <MenuItem Header="➕  Nhập nhóm khác..."
+                                                  Command="{Binding SetGroupCustom_CMD}"
+                                                  CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
                                     </MenuItem>
 
                                     <Separator Background="{DynamicResource BorderDarkBrush}"/>

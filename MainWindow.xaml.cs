@@ -178,6 +178,15 @@ namespace Hauto
             ViewModel.SelectedProfiles = dataGrid.SelectedItems.Cast<ProfileDetail>().ToList();
         }
 
+        private void DataGridRow_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is DataGridRow row && !row.IsSelected)
+            {
+                row.IsSelected = true;
+                row.Focus();
+            }
+        }
+
         private void DataGrid_RequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
         {
             // Ngăn chặn sự kiện tự động cuộn DataGrid khi click vào checkbox hoặc ô chọn, giữ cố định dòng đầu tiên (E7-3)
