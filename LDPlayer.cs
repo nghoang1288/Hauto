@@ -778,7 +778,7 @@ namespace Auto_LDPlayer
 
         private static readonly System.Threading.SemaphoreSlim _matchThrottle = new(2, 2);
 
-        private static Mat EnsureGrayMat(Mat src)
+        public static Mat EnsureGrayMat(Mat src)
         {
             if (src.NumberOfChannels == 1)
             {
@@ -801,7 +801,7 @@ namespace Auto_LDPlayer
             return FindOutPoint(screenMat, templateMat, percent, templateGrayMat, out _);
         }
 
-        public static Point? FindOutPoint(Mat screenMat, Mat templateMat, double percent, Mat? templateGrayMat, out ImageMatchStatus status)
+        public static Point? FindOutPoint(Mat screenMat, Mat templateMat, double percent, Mat? templateGrayMat, out ImageMatchStatus status, Mat? screenGrayMat = null)
         {
             if (templateMat == null || screenMat == null)
             {
@@ -837,16 +837,19 @@ namespace Auto_LDPlayer
                 // Giảm 90% bộ nhớ và tăng tốc độ tìm kiếm 5x - 10x!
                 if (isLarge)
                 {
-                    using var screenGray = EnsureGrayMat(screenMat);
+                    Mat screenGray = screenGrayMat ?? EnsureGrayMat(screenMat);
+                    bool disposeScreenGray = (screenGrayMat == null);
                     Mat templateGray = templateGrayMat ?? EnsureGrayMat(templateMat);
                     bool disposeTemplateGray = (templateGrayMat == null);
 
                     try
                     {
+                        bool ranPyramid = false;
                         // Giai đoạn 1: PyrDown 2x tìm ứng viên nhanh (khi template đủ lớn >= 24x24)
                         if (templateGray.Width >= 24 && templateGray.Height >= 24 &&
                             screenGray.Width >= 200 && screenGray.Height >= 200)
                         {
+                            ranPyramid = true;
                             using var screenSmall = new Mat();
                             using var templateSmall = new Mat();
                             CvInvoke.PyrDown(screenGray, screenSmall);
@@ -860,11 +863,11 @@ namespace Auto_LDPlayer
                             CvInvoke.MinMaxLoc(resultSmall, ref sMin, ref sMax, ref sMinLoc, ref sMaxLoc);
 
                             // Ngưỡng phát hiện ứng viên thu nhỏ (dung sai nhỏ do mất nét khi nén)
-                            if (sMax >= (percent - 0.12))
+                            if (sMax >= (percent - 0.15))
                             {
                                 int candX = sMaxLoc.X * 2;
                                 int candY = sMaxLoc.Y * 2;
-                                int pad = 20;
+                                int pad = 25;
 
                                 int roiX = Math.Max(0, candX - pad);
                                 int roiY = Math.Max(0, candY - pad);
@@ -891,8 +894,23 @@ namespace Auto_LDPlayer
                             }
                         }
 
-                        // Giai đoạn dự phòng: quét toàn màn hình độ phân giải gốc nếu kim tự tháp bỏ sót
-                        CvInvoke.MatchTemplate(screenGray, templateGray, result, TemplateMatchingType.CcoeffNormed);
+                        // Giai đoạn dự phòng: chỉ chạy quét toàn màn hình độ phân giải gốc nếu kim tự tháp không chạy được
+                        // (template quá nhỏ < 24x24 hoặc ảnh nhỏ < 200x200).
+                        if (!ranPyramid)
+                        {
+                            CvInvoke.MatchTemplate(screenGray, templateGray, result, TemplateMatchingType.CcoeffNormed);
+                            double minVal = 0, maxVal = 0;
+                            Point minLoc = new(), maxLoc = new();
+                            CvInvoke.MinMaxLoc(result, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
+                            if (maxVal >= percent)
+                            {
+                                status = ImageMatchStatus.Found;
+                                return maxLoc;
+                            }
+                        }
+
+                        status = ImageMatchStatus.NotFound;
+                        return null;
                     }
                     finally
                     {
@@ -900,24 +918,27 @@ namespace Auto_LDPlayer
                         {
                             templateGray.Dispose();
                         }
+                        if (disposeScreenGray)
+                        {
+                            screenGray.Dispose();
+                        }
                     }
                 }
                 else
                 {
                     CvInvoke.MatchTemplate(screenMat, templateMat, result, TemplateMatchingType.CcoeffNormed);
-                }
+                    double minVal = 0, maxVal = 0;
+                    Point minLoc = new(), maxLoc = new();
+                    CvInvoke.MinMaxLoc(result, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
+                    if (maxVal >= percent)
+                    {
+                        status = ImageMatchStatus.Found;
+                        return maxLoc;
+                    }
 
-                double minVal = 0, maxVal = 0;
-                Point minLoc = new(), maxLoc = new();
-                CvInvoke.MinMaxLoc(result, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
-                if (maxVal >= percent)
-                {
-                    status = ImageMatchStatus.Found;
-                    return maxLoc;
+                    status = ImageMatchStatus.NotFound;
+                    return null;
                 }
-
-                status = ImageMatchStatus.NotFound;
-                return null;
             }
             catch (Emgu.CV.Util.CvException cvEx)
             {

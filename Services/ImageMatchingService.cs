@@ -256,18 +256,18 @@ namespace Hauto.Services
             return MatchLocation(screenMat, name, searchRegion, useSavedRegion, randomClick, percent, workflowContext, profileKey);
         }
 
-        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, WorkflowSearchRegion region, bool randomClick = true, double percent = 0.9, string? workflowContext = null, string? profileKey = null)
+        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, WorkflowSearchRegion region, bool randomClick = true, double percent = 0.9, string? workflowContext = null, string? profileKey = null, Mat? screenGrayMat = null)
         {
             return region.Kind switch
             {
-                WorkflowSearchRegionKind.Auto => MatchLocation(screenMat, name, null, true, randomClick, percent, workflowContext, profileKey),
-                WorkflowSearchRegionKind.Full => MatchLocation(screenMat, name, null, false, randomClick, percent, workflowContext, profileKey),
-                WorkflowSearchRegionKind.Custom => MatchLocation(screenMat, name, region.Rectangle, false, randomClick, percent, workflowContext, profileKey),
+                WorkflowSearchRegionKind.Auto => MatchLocation(screenMat, name, null, true, randomClick, percent, workflowContext, profileKey, screenGrayMat),
+                WorkflowSearchRegionKind.Full => MatchLocation(screenMat, name, null, false, randomClick, percent, workflowContext, profileKey, screenGrayMat),
+                WorkflowSearchRegionKind.Custom => MatchLocation(screenMat, name, region.Rectangle, false, randomClick, percent, workflowContext, profileKey, screenGrayMat),
                 _ => new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty)
             };
         }
 
-        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, Rectangle? searchRegion, bool useSavedRegion, bool randomClick, double percent, string? workflowContext = null, string? profileKey = null)
+        public ImageMatchOutcome MatchLocation(Mat screenMat, string name, Rectangle? searchRegion, bool useSavedRegion, bool randomClick, double percent, string? workflowContext = null, string? profileKey = null, Mat? screenGrayMat = null)
         {
             if (screenMat == null || screenMat.IsEmpty)
             {
@@ -373,7 +373,7 @@ namespace Hauto.Services
                         return new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty);
                     }
 
-                    imagePos = LDPlayer.FindOutPoint(screenMat, templateMat, percent, templateGray, out matchStatus);
+                    imagePos = LDPlayer.FindOutPoint(screenMat, templateMat, percent, templateGray, out matchStatus, screenGrayMat);
                 }
             }
 

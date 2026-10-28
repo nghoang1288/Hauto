@@ -79,15 +79,16 @@ namespace Hauto.Services
                     }
 
                     bool isNewFb = false;
-                    if (profile.Framebuffer == null || profile.Framebuffer.Device != profile.Device)
+                    var fb = profile.Framebuffer;
+                    if (fb == null || !string.Equals(fb.Device?.Serial, profile.Device?.Serial, StringComparison.OrdinalIgnoreCase))
                     {
                         profile.DisposeFramebuffer();
-                        profile.Framebuffer = profile.Client!.CreateRefreshableFramebuffer(profile.Device!);
+                        fb = profile.Client!.CreateRefreshableFramebuffer(profile.Device!);
+                        profile.Framebuffer = fb;
                         isNewFb = true;
                     }
 
-                    await profile.Framebuffer.RefreshAsync(isNewFb, cancellationToken);
-                    var fb = profile.Framebuffer;
+                    await fb.RefreshAsync(isNewFb, cancellationToken);
                     if (fb != null && fb.Data != null && fb.Data.Length > 0 && fb.Header.Width > 0 && fb.Header.Height > 0)
                     {
                         int w = (int)fb.Header.Width;

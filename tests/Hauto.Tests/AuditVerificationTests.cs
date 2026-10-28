@@ -584,5 +584,64 @@ namespace Hauto.Tests
             Assert.Equal(new Point(expectedCenterX_A, expectedCenterY_A), cachedPtA);
             Assert.Equal(new Point(expectedCenterX_B, expectedCenterY_B), cachedPtB);
         }
+
+        [Fact]
+        public void Test21_DeviceData_ValueEqualityGuard_PreservesFramebuffer()
+        {
+            var profile = new ProfileDetail { Name = "E7-1", Serial = "emulator-5554" };
+            var dev1 = new AdvancedSharpAdbClient.DeviceData { Serial = "emulator-5554", State = AdvancedSharpAdbClient.DeviceState.Online, Model = "Samsung", Product = "vbox" };
+            profile.Device = dev1;
+
+            int propChangeCount = 0;
+            profile.PropertyChanged += (s, e) => propChangeCount++;
+
+            // Simulated second scan cycle creating a brand new DeviceData instance with same properties
+            var dev2 = new AdvancedSharpAdbClient.DeviceData { Serial = "emulator-5554", State = AdvancedSharpAdbClient.DeviceState.Online, Model = "Samsung", Product = "vbox" };
+            profile.Device = dev2;
+
+            // Value equality guard must prevent redundant PropertyChanged events and retain the device
+            Assert.Equal(0, propChangeCount);
+            Assert.Same(dev2, profile.Device);
+        }
+
+        [Fact]
+        public void Test22_PyramidSearch_MissOnLargeScreen_ExitsImmediatelyAsNotFound()
+        {
+            using var screen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screen.SetTo(new MCvScalar(20, 20, 20));
+            CvInvoke.Line(screen, new Point(0, 0), new Point(1600, 900), new MCvScalar(40, 40, 40), 2);
+
+            using var template = new Mat(40, 100, DepthType.Cv8U, 3);
+            template.SetTo(new MCvScalar(200, 100, 50));
+            CvInvoke.Circle(template, new Point(50, 20), 10, new MCvScalar(255, 255, 255), -1);
+
+            var pt = LDPlayer.FindOutPoint(screen, template, percent: 0.9, templateGrayMat: null, out var status);
+            Assert.Null(pt);
+            Assert.Equal(ImageMatchStatus.NotFound, status);
+        }
+
+        [Fact]
+        public void Test23_WorkflowRunContext_CachesGrayscaleMat_PerScan()
+        {
+            var profile = new ProfileDetail { Name = "CacheTest" };
+            var runContext = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None);
+
+            using var screenMat = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screenMat.SetTo(new MCvScalar(50, 50, 50));
+
+            runContext.CurrentScreenMat = screenMat;
+            var gray1 = runContext.CurrentScreenGrayMat;
+            Assert.NotNull(gray1);
+            Assert.Equal(1, gray1!.NumberOfChannels);
+
+            // Access again within same scan frame: must return identical cached Mat instance
+            var gray2 = runContext.CurrentScreenGrayMat;
+            Assert.Same(gray1, gray2);
+
+            // InvalidateScreen must clean up gray mat
+            runContext.InvalidateScreen();
+            Assert.Null(runContext.CurrentScreenMat);
+            Assert.Null(runContext.CurrentScreenGrayMat);
+        }
     }
 }

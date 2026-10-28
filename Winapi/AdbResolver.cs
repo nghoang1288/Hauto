@@ -644,6 +644,27 @@ namespace Hautoo.Winapi
 
                         if (list.Count > 0)
                         {
+                            lock (_mumuLock)
+                            {
+                                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                                foreach (var inst in list)
+                                {
+                                    string vmIdxStr = inst.Index.ToString();
+                                    string name = inst.Name;
+                                    string adbPortStr = inst.AdbPort.ToString();
+                                    map[$"idx:{vmIdxStr}"] = name;
+                                    map[$"emulator-{5554 + (inst.Index * 2)}"] = name;
+                                    if (inst.AdbPort > 0)
+                                    {
+                                        map[$"127.0.0.1:{adbPortStr}"] = name;
+                                        map[$"localhost:{adbPortStr}"] = name;
+                                        map[$"port_by_idx:{vmIdxStr}"] = adbPortStr;
+                                        map[$"port_by_name:{name}"] = adbPortStr;
+                                    }
+                                }
+                                _cachedMuMuNames = map;
+                                _lastMuMuCacheTime = DateTime.UtcNow;
+                            }
                             return list.OrderBy(x => x.Index).ToList();
                         }
                     }

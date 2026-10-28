@@ -229,7 +229,7 @@ namespace Hauto.Services
             }
 
             context.CancellationToken.ThrowIfCancellationRequested();
-            context.Profile.Client.Click(context.Profile.Device, point);
+            await context.Profile.Client.ClickAsync(context.Profile.Device, point, context.CancellationToken);
             context.InvalidateScreen();
         }
 
@@ -251,7 +251,7 @@ namespace Hauto.Services
                 ImageMatchOutcome outcome;
                 if (context.CurrentScreenMat != null)
                 {
-                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
+                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name, context.CurrentScreenGrayMat);
                 }
                 else
                 {
@@ -463,7 +463,7 @@ namespace Hauto.Services
                 {
                     await DelayAsync(TimeSpan.FromMilliseconds(Random.Shared.Next(25, 60)), context.CancellationToken);
                 }
-                context.Profile.Client.Swipe(context.Profile.Device, x1, y1, x2, y2, speed);
+                await context.Profile.Client.SwipeAsync(context.Profile.Device, x1, y1, x2, y2, speed, context.CancellationToken);
                 context.InvalidateScreen();
             }
             if (context.IsScanning)
@@ -501,7 +501,8 @@ namespace Hauto.Services
             context.Profile.Status = $"Key {keyParam} ({keyCode})";
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
-                context.Profile.Client.SendKeyEvent(context.Profile.Device, keyCode);
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await context.Profile.Client.SendKeyEventAsync(context.Profile.Device, keyCode, context.CancellationToken);
                 context.InvalidateScreen();
             }
             if (context.IsScanning)
@@ -525,7 +526,7 @@ namespace Hauto.Services
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                context.Profile.Client.SendText(context.Profile.Device, textToSend);
+                await context.Profile.Client.SendTextAsync(context.Profile.Device, textToSend, context.CancellationToken);
                 context.InvalidateScreen();
             }
             if (context.IsScanning)
@@ -706,7 +707,7 @@ namespace Hauto.Services
                 ImageMatchOutcome outcome;
                 if (context.CurrentScreenMat != null)
                 {
-                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, false, percent, context.WorkflowName, context.Profile.Name);
+                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, false, percent, context.WorkflowName, context.Profile.Name, context.CurrentScreenGrayMat);
                 }
                 else
                 {

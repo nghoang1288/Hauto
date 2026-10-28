@@ -822,59 +822,49 @@ namespace Hauto.ViewModel
 
 
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _deviceUniqueIdCache = new(StringComparer.OrdinalIgnoreCase);
+
         private static async Task<string> QueryDeviceUniqueIdAsync(AdbClient client, DeviceData device)
-
         {
-
             if (device.State != DeviceState.Online)
-
             {
-
                 return $"serial:{device.Serial}";
-
             }
 
-
+            if (!string.IsNullOrEmpty(device.Serial) && _deviceUniqueIdCache.TryGetValue(device.Serial, out var cachedId))
+            {
+                return cachedId;
+            }
 
             try
-
             {
-
                 using var cts = new CancellationTokenSource(400);
-
                 var receiver = new ConsoleOutputReceiver();
-
                 await client.ExecuteRemoteCommandAsync("settings get secure android_id", device, receiver, cts.Token);
-
                 var output = receiver.ToString().Trim();
-
                 if (!string.IsNullOrWhiteSpace(output) &&
-
                     !output.Contains("error", StringComparison.OrdinalIgnoreCase) &&
-
                     !output.Contains("null", StringComparison.OrdinalIgnoreCase))
-
                 {
-
-                    return $"android_id:{output}";
-
+                    string uid = $"android_id:{output}";
+                    if (!string.IsNullOrEmpty(device.Serial))
+                    {
+                        _deviceUniqueIdCache[device.Serial] = uid;
+                    }
+                    return uid;
                 }
-
             }
-
             catch
-
             {
-
             }
 
-
-
-            return $"serial:{device.Serial}";
-
+            string fallbackId = $"serial:{device.Serial}";
+            if (!string.IsNullOrEmpty(device.Serial))
+            {
+                _deviceUniqueIdCache[device.Serial] = fallbackId;
+            }
+            return fallbackId;
         }
-
-
 
         private readonly object _scanLock = new();
         private Task? _activeScanTask;
@@ -887,7 +877,7 @@ namespace Hauto.ViewModel
                 {
                     return _activeScanTask;
                 }
-                _activeScanTask = ScanAllDevicesCoreAsync();
+                _activeScanTask = Task.Run(async () => await ScanAllDevicesCoreAsync());
                 return _activeScanTask;
             }
         }
@@ -1220,7 +1210,7 @@ namespace Hauto.ViewModel
                     IsEmulator = true,
                     Status = isOnline ? "connected" : (isRunning ? "idle" : "Chưa bật"),
                     Device = matchedAdb,
-                    Client = matchedAdb != null ? new AdbClient() : null
+                    Client = matchedAdb != null ? client : null
                 };
 
                 if (matchedAdb != null)
@@ -1278,7 +1268,7 @@ namespace Hauto.ViewModel
                     IsEmulator = true,
                     Status = isOnline ? "connected" : (mumu.IsAndroidStarted ? "idle" : "Chưa bật"),
                     Device = matchedAdb,
-                    Client = matchedAdb != null ? new AdbClient() : null
+                    Client = matchedAdb != null ? client : null
                 };
 
                 // Remove ALL matched ADB devices from adbDevices so none spill into the third loop
@@ -1323,7 +1313,7 @@ namespace Hauto.ViewModel
                     IsEmulator = isEmu,
                     Status = adbDevice.State == DeviceState.Online ? "connected" : adbDevice.State.ToString().ToLowerInvariant(),
                     Device = adbDevice,
-                    Client = new AdbClient()
+                    Client = client
                 };
 
                 updatedProfiles.Add(profile);
@@ -1401,7 +1391,7 @@ namespace Hauto.ViewModel
                         {
                             existing.ConsecutiveOfflineScans = 0;
                             existing.Device = updated.Device;
-                            existing.Client ??= updated.Client ?? new AdbClient();
+                            existing.Client ??= updated.Client ?? client;
                             if (!existing.IsRunning)
                             {
                                 existing.Status = "connected";

@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Threading;
 using AdvancedSharpAdbClient;
+using Auto_LDPlayer;
 using Emgu.CV;
 using Newtonsoft.Json;
 using Hauto.Model;
@@ -32,14 +33,44 @@ namespace Hauto.Workflow
         public CancellationToken CancellationToken { get; }
         public string WorkflowName { get; }
         public Bitmap? CurrentScreen { get; set; }
-        public Mat? CurrentScreenMat { get; set; }
+
+        private Mat? _currentScreenMat;
+        public Mat? CurrentScreenMat
+        {
+            get => _currentScreenMat;
+            set
+            {
+                if (!ReferenceEquals(_currentScreenMat, value))
+                {
+                    _currentScreenGrayMat?.Dispose();
+                    _currentScreenGrayMat = null;
+                    _currentScreenMat = value;
+                }
+            }
+        }
+
+        private Mat? _currentScreenGrayMat;
+        public Mat? CurrentScreenGrayMat
+        {
+            get
+            {
+                if (_currentScreenGrayMat == null && _currentScreenMat != null && !_currentScreenMat.IsEmpty)
+                {
+                    _currentScreenGrayMat = LDPlayer.EnsureGrayMat(_currentScreenMat);
+                }
+                return _currentScreenGrayMat;
+            }
+        }
+
         public bool IsScanning { get; set; }
         public bool ActionExecutedInScan { get; set; }
         public System.Drawing.Point? LastFoundPoint { get; set; }
 
         public void InvalidateScreen()
         {
-            CurrentScreenMat = null;
+            _currentScreenGrayMat?.Dispose();
+            _currentScreenGrayMat = null;
+            _currentScreenMat = null;
             CurrentScreen = null;
         }
 

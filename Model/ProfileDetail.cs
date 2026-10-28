@@ -415,13 +415,23 @@ namespace Hauto.Model
             }
         }
 
+        private static bool IsSameDevice(DeviceData? a, DeviceData? b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return string.Equals(a.Serial, b.Serial, StringComparison.OrdinalIgnoreCase) &&
+                   a.State == b.State &&
+                   string.Equals(a.Model, b.Model, StringComparison.Ordinal) &&
+                   string.Equals(a.Product, b.Product, StringComparison.Ordinal);
+        }
+
         private DeviceData? _Device;
         public DeviceData? Device
         {
             get => _Device;
             set
             {
-                if (!Equals(_Device, value))
+                if (!IsSameDevice(_Device, value))
                 {
                     DisposeFramebuffer();
                     _Device = value;
@@ -435,6 +445,10 @@ namespace Hauto.Model
                     OnPropertyChanged(nameof(LaunchButtonVisibility));
                     OnPropertyChanged(nameof(ActiveActionsVisibility));
                     OnPropertyChanged(nameof(GroupStatusCategory));
+                }
+                else
+                {
+                    _Device = value;
                 }
             }
         }
@@ -452,13 +466,29 @@ namespace Hauto.Model
             }
             set
             {
+                Framebuffer? oldFb = null;
                 lock (_framebufferLock)
                 {
                     if (!ReferenceEquals(_framebuffer, value))
                     {
-                        _framebuffer?.Dispose();
+                        oldFb = _framebuffer;
                         _framebuffer = value;
                     }
+                }
+                if (oldFb != null)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (CaptureLock.CurrentCount == 0)
+                            {
+                                await Task.Delay(200).ConfigureAwait(false);
+                            }
+                            oldFb.Dispose();
+                        }
+                        catch { }
+                    });
                 }
             }
         }
@@ -498,10 +528,27 @@ namespace Hauto.Model
 
         public void DisposeFramebuffer()
         {
+            Framebuffer? toDispose = null;
             lock (_framebufferLock)
             {
-                _framebuffer?.Dispose();
+                toDispose = _framebuffer;
                 _framebuffer = null;
+            }
+
+            if (toDispose != null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (CaptureLock.CurrentCount == 0)
+                        {
+                            await Task.Delay(200).ConfigureAwait(false);
+                        }
+                        toDispose.Dispose();
+                    }
+                    catch { }
+                });
             }
         }
 
