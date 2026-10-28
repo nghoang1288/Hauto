@@ -219,7 +219,7 @@ namespace Hauto.Model
             }
         }
 
-        private bool _AutoRecoverOnCrash = true;
+        private bool _AutoRecoverOnCrash = false;
         public bool AutoRecoverOnCrash
         {
             get => _AutoRecoverOnCrash;

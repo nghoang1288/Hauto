@@ -2724,20 +2724,12 @@ namespace Hauto.ViewModel
 
                     if (runId == profile.CurrentRunId)
                     {
-                        bool wasInterrupted = !tokenSource.IsCancellationRequested &&
-                            (profile.Status == "Chưa bật" || profile.Status.Contains("disconnected", StringComparison.OrdinalIgnoreCase));
-
                         if (string.Equals(profile.CurrentWorkflow, workflowName, StringComparison.OrdinalIgnoreCase))
                         {
                             profile.CurrentWorkflow = string.Empty;
                         }
 
                         NotifyKpiChanged();
-
-                        if (wasInterrupted && profile.IsEmulator && (SettingData?.AutoRecoverOnCrash ?? true))
-                        {
-                            _ = TriggerAutoRecoveryAsync(profile, workflowName, scriptText);
-                        }
                     }
                 }
             }, tokenSource, pauseToken);
@@ -2749,87 +2741,6 @@ namespace Hauto.ViewModel
                 pauseToken.CancelPendingPause();
             }
         }
-
-        private async Task TriggerAutoRecoveryAsync(ProfileDetail profile, string workflowName, string scriptText)
-        {
-            var token = profile.ResetRecoveryToken();
-            try
-            {
-                AppLogger.LogWarn($"[Auto-Recovery] Emulator {profile.Name} crashed or disconnected during {workflowName}. Starting auto-heal...");
-                _ = NotificationService.Instance.NotifyAsync($"⚠️ Máy <b>{profile.Name}</b> bị văng/mất kết nối khi chạy kịch bản <i>{workflowName}</i>. Đang tự động hồi phục...", profile.Name, SettingData);
-
-                Application.Current?.Dispatcher?.Invoke(() =>
-                {
-                    profile.Status = "Auto-recovering: Khởi động lại...";
-                });
-
-                await Task.Delay(3000, token);
-
-                // Relaunch emulator
-                if (profile.DeviceType == "MuMu Player")
-                {
-                    AdbResolver.LaunchMuMuPlayer(profile.Index);
-                }
-                else if (profile.DeviceType == "LDPlayer" && File.Exists(LDPlayer.PathLd))
-                {
-                    LDPlayer.Open("index", profile.Index.ToString());
-                }
-
-                // Poll for online (up to 30 attempts x 2s = 60s)
-                bool recovered = false;
-                for (int i = 0; i < 30; i++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    await Task.Delay(2000, token);
-                    await ScreenCaptureService.TryAutoReconnectAsync(profile, token);
-                    if (!profile.IsOnline && (i % 3 == 0))
-                    {
-                        await ScanAllDevicesAsync();
-                    }
-                    if (profile.IsOnline)
-                    {
-                        recovered = true;
-                        break;
-                    }
-                }
-
-                token.ThrowIfCancellationRequested();
-
-                if (recovered)
-                {
-                    AppLogger.LogInfo($"[Auto-Recovery] Emulator {profile.Name} is back online! Waiting 5s for apps to initialize before resuming {workflowName}...");
-                    Application.Current?.Dispatcher?.Invoke(() =>
-                    {
-                        profile.Status = "Online. Resuming in 5s...";
-                    });
-                    await Task.Delay(5000, token);
-                    token.ThrowIfCancellationRequested();
-
-                    _ = NotificationService.Instance.NotifyAsync($"✅ Máy <b>{profile.Name}</b> đã phục hồi thành công và tiếp tục chạy kịch bản <i>{workflowName}</i>!", profile.Name, SettingData);
-
-                    StartWorkflow(profile, workflowName, scriptText);
-                }
-                else
-                {
-                    AppLogger.LogWarn($"[Auto-Recovery] Emulator {profile.Name} failed to come back online after 60s.");
-                    Application.Current?.Dispatcher?.Invoke(() =>
-                    {
-                        profile.Status = "Chưa bật";
-                    });
-                    _ = NotificationService.Instance.NotifyAsync($"❌ Máy <b>{profile.Name}</b> tự động phục hồi thất bại (hết thời gian chờ 60s).", profile.Name, SettingData);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                AppLogger.LogInfo($"[Auto-Recovery] Auto-recovery for {profile.Name} cancelled by user.");
-            }
-            catch (Exception ex)
-            {
-                AppLogger.LogError($"TriggerAutoRecoveryAsync failed for {profile.Name}", ex);
-            }
-        }
-
-
 
         private static bool IsProfileOpen(ProfileDetail profile)
         {
