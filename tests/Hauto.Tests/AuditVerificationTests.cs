@@ -643,5 +643,28 @@ namespace Hauto.Tests
             Assert.Null(runContext.CurrentScreenMat);
             Assert.Null(runContext.CurrentScreenGrayMat);
         }
+
+        [Fact]
+        public void Test24_ExecuteClickAndTap_WithOffset_AppliesCorrectCoordinates()
+        {
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("click(\"cov\", offset=(700, 40), then_tap=(908, 633), wait=1)");
+            Assert.Single(script.Steps);
+            var cmdStep = Assert.IsType<WorkflowCommandStep>(script.Steps[0]);
+            Assert.Equal("click", cmdStep.Command.Name);
+            Assert.True(cmdStep.Command.Keywords.ContainsKey("offset"));
+            Assert.True(cmdStep.Command.Keywords["offset"].TryAsPoint(out var offsetPt));
+            Assert.Equal(700, offsetPt.X);
+            Assert.Equal(40, offsetPt.Y);
+            Assert.True(cmdStep.Command.Keywords["then_tap"].TryAsPoint(out var thenPt));
+            Assert.Equal(908, thenPt.X);
+            Assert.Equal(633, thenPt.Y);
+
+            var tapScript = parser.Parse("tap(offset=(50, -20))");
+            var tapStep = Assert.IsType<WorkflowCommandStep>(tapScript.Steps[0]);
+            Assert.True(tapStep.Command.Keywords["offset"].TryAsPoint(out var tapOffset));
+            Assert.Equal(50, tapOffset.X);
+            Assert.Equal(-20, tapOffset.Y);
+        }
     }
 }

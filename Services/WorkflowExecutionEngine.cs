@@ -278,6 +278,10 @@ namespace Hauto.Services
                     return false;
                 }
                 var location = outcome.Location;
+                if (TryGetPointKeyword(command, "offset", out var offsetPoint))
+                {
+                    location = new Point(location.X + offsetPoint.X, location.Y + offsetPoint.Y);
+                }
 
                 // Default human jitter and micro-delay
                 var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
@@ -353,9 +357,20 @@ namespace Hauto.Services
                 var outcome = ImageMatchingService.Instance.MatchLocation(screenMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
                 if (outcome.Status == ImageMatchStatus.Found)
                 {
-                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : outcome.Location;
+                    var location = outcome.Location;
+                    if (TryGetPointKeyword(command, "offset", out var offsetPoint))
+                    {
+                        location = new Point(location.X + offsetPoint.X, location.Y + offsetPoint.Y);
+                    }
+                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
                     context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
                     await PerformHumanClickAsync(context, actualTap, command);
+                    if (TryGetPointKeyword(command, "then_tap", out var thenTap))
+                    {
+                        var jitteredThen = ApplyHumanJitter(thenTap, command);
+                        context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                        await PerformHumanClickAsync(context, jitteredThen, command);
+                    }
                     if (context.IsScanning)
                     {
                         context.ActionExecutedInScan = true;
@@ -413,10 +428,21 @@ namespace Hauto.Services
                 throw new WorkflowParseException(command.LineNumber, "tap() requires (x, y) coordinates or must follow a successful exists() condition.");
             }
 
+            if (TryGetPointKeyword(command, "offset", out var tapOffset))
+            {
+                point = new Point(point.X + tapOffset.X, point.Y + tapOffset.Y);
+            }
+
             // Human jitter applied by default (±4 px default, or custom jitter=N, or jitter=0 / random=False to disable)
             point = ApplyHumanJitter(point, command, defaultJitter: 4);
             context.Profile.Status = $"Tap {point.X},{point.Y}";
             await PerformHumanClickAsync(context, point, command);
+            if (TryGetPointKeyword(command, "then_tap", out var thenTap))
+            {
+                var jitteredThen = ApplyHumanJitter(thenTap, command);
+                context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                await PerformHumanClickAsync(context, jitteredThen, command);
+            }
             if (context.IsScanning)
             {
                 context.ActionExecutedInScan = true;

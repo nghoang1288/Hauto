@@ -94,7 +94,7 @@ loop:
 Tìm kiếm ảnh trên màn hình, nếu thấy thì thực hiện click vào ảnh (hoặc click vào tọa độ kèm theo).
 
 #### Cú pháp:
-`click(image, region=auto, percent=0.9, tap=(x,y), then_tap=(x,y), wait=1, random=True, jitter=4, human_delay=True)`
+`click(image, region=auto, percent=0.9, offset=(dx,dy), tap=(x,y), then_tap=(x,y), wait=1, random=True, jitter=4, human_delay=True)`
 
 #### Bảng tham số:
 | Tham số | Kiểu dữ liệu | Mặc định | Ý nghĩa & Mô tả |
@@ -102,6 +102,7 @@ Tìm kiếm ảnh trên màn hình, nếu thấy thì thực hiện click vào �
 | `image` (bắt buộc) | Chuỗi (`"tên_ảnh"`) | — | Tên file ảnh trong thư mục `Images/` (không cần đuôi `.png`). |
 | `region` | `auto` \| `full` \| `(x1,y1,x2,y2)` | `auto` | Vùng tìm kiếm: `auto` dùng crop metadata, `full` quét cả màn hình, hoặc tọa độ hộp chữ nhật. |
 | `percent` | Số thực (`0.5` – `1.0`) | `0.9` | Độ tương đồng hình ảnh (90%). Giảm xuống `0.8` nếu game có hiệu ứng đổ bóng / mờ. |
+| `offset` | Cặp số `(dx, dy)` | `(0, 0)` | Độ lệch tương đối từ tâm ảnh tìm thấy (ví dụ: `offset=(700, 40)` để click vào nút Mua nằm ở bên phải của icon vật phẩm). |
 | `tap` | Cặp số `(x, y)` | Vị trí ảnh | Thay vì click vào tâm ảnh tìm thấy, click vào tọa độ `(x, y)` này khi thấy ảnh xuất hiện. |
 | `then_tap` | Cặp số `(x, y)` | Không | Tọa độ click bồi thêm ngay sau cú click đầu tiên (rất tiện cho các popup "Bạn có chắc chắn? -> Xác nhận"). |
 | `wait` | Số giây | `0` | Thời gian dừng nghỉ sau khi click xong (ví dụ: `wait=2`). |
@@ -167,7 +168,8 @@ Gửi lệnh click tọa độ trực tiếp qua ADB.
 - `tap(x, y, wait=1)`: Chạm vào tọa độ `x, y`.
 - `tap((x, y), wait=1)`: Dạng tuple.
 - `tap(wait=1)`: Không cần tọa độ nếu đứng ngay sau `if exists(...)`.
-- Hỗ trợ các tham số: `random=True`, `jitter=4`, `human_delay=True`, `min_delay=30`, `max_delay=80`.
+- `tap(offset=(dx, dy), wait=1)`: Chạm lệch tương đối từ vị trí ảnh tìm thấy gần nhất.
+- Hỗ trợ các tham số: `then_tap=(x,y)`, `random=True`, `jitter=4`, `human_delay=True`, `min_delay=30`, `max_delay=80`.
 
 ```python
 tap(450, 800, wait=1)
