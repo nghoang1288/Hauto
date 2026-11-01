@@ -387,15 +387,12 @@ namespace Auto_LDPlayer
                     process.Start();
                     var outputTask = process.StandardOutput.ReadToEndAsync();
                     var errorTask = process.StandardError.ReadToEndAsync();
-                    var exitTask = process.WaitForExitAsync();
-
-                    if (Task.WaitAny(new Task[] { exitTask }, timeout) == -1)
+                    if (!process.WaitForExit(timeout))
                     {
                         TryKill(process);
                         continue;
                     }
 
-                    Task.WaitAll(new Task[] { outputTask, errorTask }, 1000);
                     return outputTask.GetAwaiter().GetResult();
                 }
                 catch

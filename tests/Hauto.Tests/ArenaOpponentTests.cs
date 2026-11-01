@@ -134,9 +134,12 @@ namespace Hauto.Tests
             blackScreen.SetTo(new MCvScalar(0, 0, 0));
             Assert.False(ArenaOpponentService.IsArenaLobby(blackScreen));
 
-            using var validScreen = new Mat(900, 1600, DepthType.Cv8U, 3);
-            validScreen.SetTo(new MCvScalar(60, 60, 60));
-            Assert.True(ArenaOpponentService.IsArenaLobby(validScreen));
+            using var flatGrayScreen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            flatGrayScreen.SetTo(new MCvScalar(60, 60, 60));
+            Assert.False(ArenaOpponentService.IsArenaLobby(flatGrayScreen));
+
+            using var syntheticScreen = CreateSyntheticArenaScreen(new[] { 4, 1, 3 });
+            Assert.True(ArenaOpponentService.IsArenaLobby(syntheticScreen));
         }
 
         [Fact]

@@ -223,7 +223,7 @@ namespace Hauto
             }
         }
 
-        private readonly Dictionary<CheckBox, (List<ProfileDetail> SubscribedItems, EventHandler<PropertyChangedEventArgs> Handler)> _groupCheckBoxSubscriptions = new();
+        private readonly Dictionary<CheckBox, (List<ProfileDetail> SubscribedItems, PropertyChangedEventHandler Handler)> _groupCheckBoxSubscriptions = new();
 
         private void GroupHeaderCheckBox_Click(object sender, RoutedEventArgs e)
         {
@@ -253,7 +253,7 @@ namespace Hauto
 
                 UnsubscribeGroupCheckBox(chk);
 
-                EventHandler<PropertyChangedEventArgs> handler = (s, args) =>
+                PropertyChangedEventHandler handler = (s, args) =>
                 {
                     if (args.PropertyName == nameof(ProfileDetail.IsSelected))
                     {
@@ -264,7 +264,7 @@ namespace Hauto
                 var items = group.Items.OfType<ProfileDetail>().ToList();
                 foreach (var item in items)
                 {
-                    PropertyChangedEventManager.AddHandler(item, handler, nameof(ProfileDetail.IsSelected));
+                    item.PropertyChanged += handler;
                 }
 
                 _groupCheckBoxSubscriptions[chk] = (items, handler);
@@ -285,7 +285,7 @@ namespace Hauto
             {
                 foreach (var item in entry.SubscribedItems)
                 {
-                    PropertyChangedEventManager.RemoveHandler(item, entry.Handler, nameof(ProfileDetail.IsSelected));
+                    item.PropertyChanged -= entry.Handler;
                 }
                 _groupCheckBoxSubscriptions.Remove(chk);
             }

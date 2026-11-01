@@ -829,49 +829,91 @@ namespace Hauto.Services
 
             bool autoChallenge = GetBooleanKeyword(command, "challenge", true);
             double selectWait = GetNumberKeyword(command, "select_wait", 0.8);
+            double timeoutSeconds = GetNumberKeyword(command, "timeout", 15.0);
 
-            context.Profile.Status = "Arena: Analyzing opponents...";
+            context.Profile.Status = "Arena: Waiting for Arena lobby...";
 
-            using var screenMat = context.CurrentScreenMat != null
-                ? context.CurrentScreenMat.Clone()
-                : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
-            if (screenMat == null || screenMat.IsEmpty)
+            Mat? screenMat = null;
+            var startTime = DateTime.UtcNow;
+
+            while (true)
             {
-                AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Failed to capture screen for opponent evaluation.");
-                return false;
+                context.CancellationToken.ThrowIfCancellationRequested();
+
+                if (context.CurrentScreenMat != null)
+                {
+                    screenMat = context.CurrentScreenMat.Clone();
+                }
+                else
+                {
+                    screenMat?.Dispose();
+                    screenMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                }
+
+                if (screenMat != null && !screenMat.IsEmpty && ArenaOpponentService.IsArenaLobby(screenMat))
+                {
+                    break;
+                }
+
+                if ((DateTime.UtcNow - startTime).TotalSeconds >= timeoutSeconds)
+                {
+                    AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Timed out waiting for Arena lobby ({timeoutSeconds}s). Proceeding with current screen.");
+                    break;
+                }
+
+                context.Profile.Status = "Arena: Waiting for Arena lobby...";
+                if (TryGetPointKeyword(command, "miss_tap", out var missTap))
+                {
+                    var jitteredMiss = ApplyHumanJitter(missTap, command);
+                    await PerformHumanClickAsync(context, jitteredMiss, command);
+                    await DelayFromKeywordAsync(command, context, "miss_wait", defaultSeconds: 1.0);
+                }
+                else
+                {
+                    await Task.Delay(800, context.CancellationToken);
+                }
             }
 
-            var evalResult = ArenaOpponentService.EvaluateOpponents(screenMat, strategy, layout, customChallengeTap);
-            var picked = evalResult.Opponents[evalResult.BestIndex - 1];
-
-            AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Picked Opponent {evalResult.BestIndex} ({picked.Name}, Heroes: {picked.HeroCount}, Threat: {picked.ThreatScore:F1}) -> Challenge");
-
-            // 1. Tap selected card
-            var cardTap = ApplyHumanJitter(evalResult.TapPoint, command, defaultJitter: 4);
-            context.Profile.Status = $"Arena: Select Opponent {evalResult.BestIndex} -> Tap {cardTap.X},{cardTap.Y}";
-            await PerformHumanClickAsync(context, cardTap, command);
-
-            // 2. Wait for selection highlight
-            await Task.Delay(TimeSpan.FromSeconds(Math.Max(0.1, selectWait)), context.CancellationToken);
-
-            // 3. Tap Challenge button
-            if (autoChallenge && evalResult.ChallengePoint != Point.Empty)
+            using (screenMat)
             {
-                var challengeTap = ApplyHumanJitter(evalResult.ChallengePoint, command, defaultJitter: 4);
-                context.Profile.Status = $"Arena: Tap Challenge {challengeTap.X},{challengeTap.Y}";
-                await PerformHumanClickAsync(context, challengeTap, command);
+                if (screenMat == null || screenMat.IsEmpty)
+                {
+                    AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Failed to capture screen for opponent evaluation.");
+                    return false;
+                }
+
+                var evalResult = ArenaOpponentService.EvaluateOpponents(screenMat, strategy, layout, customChallengeTap);
+                var picked = evalResult.Opponents[evalResult.BestIndex - 1];
+
+                AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Picked Opponent {evalResult.BestIndex} ({picked.Name}, Heroes: {picked.HeroCount}, Threat: {picked.ThreatScore:F1}) -> Challenge");
+
+                // 1. Tap selected card
+                var cardTap = ApplyHumanJitter(evalResult.TapPoint, command, defaultJitter: 4);
+                context.Profile.Status = $"Arena: Select Opponent {evalResult.BestIndex} -> Tap {cardTap.X},{cardTap.Y}";
+                await PerformHumanClickAsync(context, cardTap, command);
+
+                // 2. Wait for selection highlight
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(0.1, selectWait)), context.CancellationToken);
+
+                // 3. Tap Challenge button
+                if (autoChallenge && evalResult.ChallengePoint != Point.Empty)
+                {
+                    var challengeTap = ApplyHumanJitter(evalResult.ChallengePoint, command, defaultJitter: 4);
+                    context.Profile.Status = $"Arena: Tap Challenge {challengeTap.X},{challengeTap.Y}";
+                    await PerformHumanClickAsync(context, challengeTap, command);
+                }
+
+                context.InvalidateScreen();
+
+                if (context.IsScanning)
+                {
+                    context.ActionExecutedInScan = true;
+                }
+
+                // 4. Wait for screen transition
+                await DelayFromKeywordAsync(command, context, "wait", defaultSeconds: 2.0);
+                return true;
             }
-
-            context.InvalidateScreen();
-
-            if (context.IsScanning)
-            {
-                context.ActionExecutedInScan = true;
-            }
-
-            // 4. Wait for screen transition
-            await DelayFromKeywordAsync(command, context, "wait", defaultSeconds: 2.0);
-            return true;
         }
 
         private static async Task<bool> ExecuteWaitCommandAsync(WorkflowCommand command, WorkflowRunContext context)

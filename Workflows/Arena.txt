@@ -4,4 +4,5 @@ loop:
     tap(1369, 786, wait=2)
     wait(10)
     until_click("arenaconfirm", region=auto, miss_tap=(800, 800), miss_wait=2, wait=2, timeout=90)
+    wait(3)
     inc("arena_wins")

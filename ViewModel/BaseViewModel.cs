@@ -193,31 +193,14 @@ namespace Hauto.ViewModel
                     _tokenSource?.Cancel();
                     _pauseSource?.CancelPendingPause();
 
-                    // If called on the UI Dispatcher thread, pump frames to avoid blocking message pump / deadlocking
+                    // If called on the UI Dispatcher thread, avoid blocking the message pump for 3s
                     var dispatcher = Application.Current?.Dispatcher;
-                    if (dispatcher != null && dispatcher.CheckAccess())
-                    {
-                        var frame = new System.Windows.Threading.DispatcherFrame();
-                        using var cts = new CancellationTokenSource(100);
-                        using (cts.Token.Register(() => frame.Continue = false))
-                        {
-                            _Task.ContinueWith(_ => frame.Continue = false);
-                            System.Windows.Threading.Dispatcher.PushFrame(frame);
-                        }
+                    int waitTimeoutMs = (dispatcher != null && dispatcher.CheckAccess()) ? 100 : 3000;
 
-                        if (!_Task.IsCompleted)
-                        {
-                            Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait (100ms).");
-                            return false;
-                        }
-                    }
-                    else
+                    if (!_Task.Wait(waitTimeoutMs))
                     {
-                        if (!_Task.Wait(3000))
-                        {
-                            Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait (3000ms).");
-                            return false;
-                        }
+                        Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait ({waitTimeoutMs}ms).");
+                        return false;
                     }
                 }
                 catch (AggregateException) { }

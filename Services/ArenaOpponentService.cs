@@ -81,19 +81,27 @@ namespace Hauto.Services
 
             try
             {
-                // Ensure the arena content region is not a black/loading screen
-                int sampleX = Math.Min(screenMat.Width - 100, Math.Max(0, (int)(screenMat.Width * 0.5)));
-                int sampleY = Math.Min(screenMat.Height - 100, Math.Max(0, (int)(screenMat.Height * 0.5)));
-                int sampleW = Math.Min(200, screenMat.Width - sampleX);
-                int sampleH = Math.Min(200, screenMat.Height - sampleY);
+                // Measure the central card region where opponents are displayed
+                int sampleX = (int)(screenMat.Width * 0.35);
+                int sampleY = (int)(screenMat.Height * 0.20);
+                int sampleW = (int)(screenMat.Width * 0.45);
+                int sampleH = (int)(screenMat.Height * 0.60);
+
+                sampleX = Math.Max(0, Math.Min(screenMat.Width - 50, sampleX));
+                sampleY = Math.Max(0, Math.Min(screenMat.Height - 50, sampleY));
+                sampleW = Math.Min(sampleW, screenMat.Width - sampleX);
+                sampleH = Math.Min(sampleH, screenMat.Height - sampleY);
+
+                if (sampleW <= 0 || sampleH <= 0) return false;
 
                 using var sampleRoi = new Mat(screenMat, new Rectangle(sampleX, sampleY, sampleW, sampleH));
                 MCvScalar mean = new();
                 MCvScalar std = new();
                 CvInvoke.MeanStdDev(sampleRoi, ref mean, ref std);
 
-                // If completely black screen (loading), mean is near 0
-                return mean.V0 > 15.0;
+                // If loading screen or black transition, mean is < 20 and stddev is < 15.
+                // In Arena Lobby, mean is typically 50-100 and stddev is 40-75.
+                return mean.V0 >= 25.0 && std.V0 >= 18.0;
             }
             catch
             {
