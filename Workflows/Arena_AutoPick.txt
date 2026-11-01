@@ -1,0 +1,8 @@
+loop:
+    status("Starting Arena Auto Pick...")
+    arena_pick_opponent(strategy="weakest", challenge_tap=(826, 836), wait=2)
+    tap(1369, 786, wait=2)
+    wait(10)
+    until_click("arenaconfirm", region=auto, miss_tap=(800, 800), miss_wait=2, wait=2, timeout=90)
+    wait(3)
+    inc("arena_wins")

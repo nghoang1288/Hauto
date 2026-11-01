@@ -1,8 +1,7 @@
 loop:
     status("Starting Arena...")
-    arena_pick_opponent(strategy="weakest", challenge_tap=(826, 836), wait=2)
-    tap(1369, 786, wait=2)
+    until_click("arenaenemy", region=(366, 77, 1184, 190), miss_tap=(642, 605), miss_wait=1, wait=2, timeout=30)
+    tap(985, 618, wait=2)
+    tap(1077, 683, wait=1)
     wait(10)
-    until_click("arenaconfirm", region=auto, miss_tap=(800, 800), miss_wait=2, wait=2, timeout=90)
-    wait(3)
-    inc("arena_wins")
+    until_click("arenaconfirm", region=auto, wait=2, timeout=30)
