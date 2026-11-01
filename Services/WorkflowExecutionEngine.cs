@@ -211,10 +211,14 @@ namespace Hauto.Services
             if (mat == null || mat.IsEmpty) return false;
             try
             {
-                int minX = Math.Max(0, point.X - 10);
-                int maxX = Math.Min(mat.Width - 1, point.X + 10);
-                int minY = Math.Max(0, point.Y - 10);
-                int maxY = Math.Min(mat.Height - 1, point.Y + 10);
+                int radiusX = 20;
+                int radiusY = 15;
+                int minX = Math.Max(0, point.X - radiusX);
+                int maxX = Math.Min(mat.Width - 1, point.X + radiusX);
+                int minY = Math.Max(0, point.Y - radiusY);
+                int maxY = Math.Min(mat.Height - 1, point.Y + radiusY);
+
+                if (maxX <= minX || maxY <= minY) return false;
 
                 using var patch = new Mat(mat, new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1));
                 using var img = patch.ToImage<Emgu.CV.Structure.Bgr, byte>();
@@ -224,10 +228,12 @@ namespace Hauto.Services
                     for (int x = 0; x < img.Width; x++)
                     {
                         var pixel = img[y, x];
-                        if (pixel.Green > 35 && pixel.Green > pixel.Red + 10 && pixel.Green > pixel.Blue + 10)
+                        // An active Buy button in Epic Seven has bright vibrant green background (G >= 65, distinctly higher than R and B).
+                        // A bought/disabled button ("0/1 Buy") is dark grey/brown and has 0 vibrant green pixels.
+                        if (pixel.Green >= 65 && pixel.Green > pixel.Red + 12 && pixel.Green > pixel.Blue + 12)
                         {
                             greenCount++;
-                            if (greenCount >= 5) return true;
+                            if (greenCount >= 15) return true;
                         }
                     }
                 }
@@ -294,6 +300,7 @@ namespace Hauto.Services
 
         private static async Task<bool> ExecuteClickCommandAsync(WorkflowCommand command, WorkflowRunContext context)
         {
+            Mat? ownedMat = null;
             try
             {
                 string imageName = GetStringArgument(command, 0, "image");
@@ -307,50 +314,65 @@ namespace Hauto.Services
                 var region = GetRegionArgument(command);
                 double percent = GetNumberKeyword(command, "percent", 0.9);
                 bool randomClick = GetBooleanKeyword(command, "random", true);
+                Mat? currentMat = context.CurrentScreenMat;
                 ImageMatchOutcome outcome;
-                if (context.CurrentScreenMat != null)
+                if (currentMat != null)
                 {
-                    outcome = ImageMatchingService.Instance.MatchLocation(context.CurrentScreenMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name, context.CurrentScreenGrayMat);
+                    outcome = ImageMatchingService.Instance.MatchLocation(currentMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name, context.CurrentScreenGrayMat);
                 }
                 else
                 {
-                    using var ownedMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                    ownedMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
                     if (ownedMat == null || ownedMat.IsEmpty)
                     {
                         return false;
                     }
-                    outcome = ImageMatchingService.Instance.MatchLocation(ownedMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
-                }
-                if (outcome.Status == ImageMatchStatus.Busy)
-                {
-                    context.Profile.Status = $"Busy matching {imageName}";
-                    return false;
-                }
-                if (outcome.Status == ImageMatchStatus.Error)
-                {
-                    context.Profile.Status = $"Match error {imageName}";
-                    return false;
-                }
-                if (outcome.Status != ImageMatchStatus.Found)
-                {
-                    context.Profile.Status = $"Not found {imageName}";
-                    return false;
-                }
-                var location = outcome.Location;
-                if (TryGetPointKeyword(command, "offset", out var offsetPoint))
-                {
-                    location = new Point(location.X + offsetPoint.X, location.Y + offsetPoint.Y);
+                    currentMat = ownedMat;
+                    outcome = ImageMatchingService.Instance.MatchLocation(currentMat, imageName, region, randomClick, percent, context.WorkflowName, context.Profile.Name);
                 }
 
-                int maxRetries = (int)Math.Round(GetNumberKeyword(command, "retry", 1));
-                bool stopOnFail = GetBooleanKeyword(command, "stop_on_fail", false);
+                    if (outcome.Status == ImageMatchStatus.Busy)
+                    {
+                        context.Profile.Status = $"Busy matching {imageName}";
+                        return false;
+                    }
+                    if (outcome.Status == ImageMatchStatus.Error)
+                    {
+                        context.Profile.Status = $"Match error {imageName}";
+                        return false;
+                    }
+                    if (outcome.Status != ImageMatchStatus.Found)
+                    {
+                        context.Profile.Status = $"Not found {imageName}";
+                        return false;
+                    }
+                    var location = outcome.Location;
+                    if (TryGetPointKeyword(command, "offset", out var offsetPoint))
+                    {
+                        location = new Point(location.X + offsetPoint.X, location.Y + offsetPoint.Y);
+                    }
+
+                    int maxRetries = (int)Math.Round(GetNumberKeyword(command, "retry", 1));
+                    bool stopOnFail = GetBooleanKeyword(command, "stop_on_fail", false);
+
+                    // Pre-check: If buy button verification is enabled (via retry or stop_on_fail),
+                    // check if the item is ALREADY purchased before clicking (e.g. Scrolled item from page 1).
+                    if ((maxRetries > 1 || stopOnFail) && currentMat != null && !IsBuyButtonActive(currentMat, location))
+                    {
+                        context.Profile.Status = $"{imageName} đã mua trước đó, bỏ qua.";
+                        AppLogger.LogInfo($"[{context.Profile.Name}] [{context.WorkflowName}] {imageName} tại ({location.X},{location.Y}) đã mua trước đó (nút không active), bỏ qua không mua lại.");
+                        return true;
+                    }
+
                 int attempts = 0;
                 bool purchaseSucceeded = false;
 
                 while (attempts < maxRetries && !context.CancellationToken.IsCancellationRequested)
                 {
                     attempts++;
-                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
+                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) 
+                        ? ApplyHumanJitter(tapPoint, command) 
+                        : ApplyHumanJitter(location, command);
                     context.Profile.Status = attempts == 1 
                         ? $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}"
                         : $"Retrying {imageName} ({attempts}/{maxRetries}) -> Tap {actualTap.X},{actualTap.Y}";
@@ -377,7 +399,8 @@ namespace Hauto.Services
                         using var verifyMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
                         if (verifyMat != null && !verifyMat.IsEmpty)
                         {
-                            bool buttonStillActive = IsBuyButtonActive(verifyMat, actualTap);
+                            // Verify using base location (anchor of buy button) rather than jittered tap
+                            bool buttonStillActive = IsBuyButtonActive(verifyMat, location);
                             if (!buttonStillActive)
                             {
                                 purchaseSucceeded = true;
@@ -443,6 +466,10 @@ namespace Hauto.Services
             {
                 AppLogger.LogWarn($"Click command error [{context.Profile.Name}]: {ex.Message}");
                 return false;
+            }
+            finally
+            {
+                ownedMat?.Dispose();
             }
         }
 

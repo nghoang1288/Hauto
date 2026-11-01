@@ -743,5 +743,27 @@ status(""Shop [Lần {refresh}]: BM={bm} | MM={mm}"")
             Assert.Equal(0, context.GetVariable("mm"));
             Assert.Equal("Shop [Lần 1]: BM=2 | MM=0", profile.Status);
         }
+
+        [Fact]
+        public void Test28_Workflow_IsBuyButtonActive_AccurateDetection()
+        {
+            var method = typeof(WorkflowExecutionEngine).GetMethod("IsBuyButtonActive", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+            // 1. Vibrant green active buy button (e.g. BGR: 20, 160, 25)
+            using var activeScreen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            activeScreen.SetTo(new MCvScalar(15, 15, 15));
+            CvInvoke.Rectangle(activeScreen, new Rectangle(1400, 600, 50, 40), new MCvScalar(20, 160, 25), -1);
+
+            bool isActive = (bool)method.Invoke(null, new object[] { activeScreen, new Point(1420, 620) })!;
+            Assert.True(isActive, "Bright green button must be detected as active");
+
+            // 2. Disabled/bought dark button with subtle dark green border (e.g. BGR: 20, 40, 20)
+            using var boughtScreen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            boughtScreen.SetTo(new MCvScalar(15, 15, 15));
+            CvInvoke.Rectangle(boughtScreen, new Rectangle(1400, 600, 50, 40), new MCvScalar(20, 40, 20), -1);
+
+            bool isBoughtActive = (bool)method.Invoke(null, new object[] { boughtScreen, new Point(1420, 620) })!;
+            Assert.False(isBoughtActive, "Disabled/bought button with low green must NOT be detected as active");
+        }
     }
 }
