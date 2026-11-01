@@ -26,6 +26,7 @@ namespace Hauto.Workflow
             "restart_app", "relaunch_app",
             "mumu_macro", "run_macro", "play_macro",
             "notify", "telegram", "discord",
+            "arena_pick_opponent", "pick_arena_opponent",
             "stop", "exit"
         };
 
@@ -273,6 +274,16 @@ namespace Hauto.Workflow
                     if (command.Arguments.Count < 1)
                     {
                         errors.Add($"Dòng {command.LineNumber}: Lệnh '{name}' yêu cầu nội dung thông báo.");
+                    }
+                    break;
+
+                case "arena_pick_opponent":
+                case "pick_arena_opponent":
+                    if (command.Arguments.Count > 0 &&
+                        command.Arguments[0].Kind != WorkflowValueKind.String &&
+                        command.Arguments[0].Kind != WorkflowValueKind.Identifier)
+                    {
+                        errors.Add($"Dòng {command.LineNumber}: Tham số đầu tiên của lệnh '{name}' (nếu có) phải là chuỗi chiến lược (ví dụ: {name}(\"weakest\")).");
                     }
                     break;
             }

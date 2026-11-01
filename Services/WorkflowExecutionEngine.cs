@@ -188,6 +188,7 @@ namespace Hauto.Services
                 "restart_app" or "relaunch_app" => await ExecuteRestartAppCommandAsync(command, context),
                 "mumu_macro" or "run_macro" or "play_macro" => await ExecuteMuMuMacroCommandAsync(command, context),
                 "notify" or "telegram" or "discord" => await ExecuteNotifyCommandAsync(command, context),
+                "arena_pick_opponent" or "pick_arena_opponent" => await ExecuteArenaPickOpponentCommandAsync(command, context),
                 "stop" or "exit" => ExecuteStopCommand(command, context),
                 _ => throw new WorkflowParseException(command.LineNumber, $"Unsupported command '{command.Name}'.")
             };
@@ -476,7 +477,9 @@ namespace Hauto.Services
                 {
                     return false;
                 }
-                using var screenMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                using var screenMat = context.CurrentScreenMat != null
+                ? context.CurrentScreenMat.Clone()
+                : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
                 if (screenMat == null || screenMat.IsEmpty)
                 {
                     if (context.CancellationToken.IsCancellationRequested || !context.RecordCaptureResult(false))
@@ -782,6 +785,68 @@ namespace Hauto.Services
             return true;
         }
 
+        private static async Task<bool> ExecuteArenaPickOpponentCommandAsync(WorkflowCommand command, WorkflowRunContext context)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
+            string strategy = (command.Arguments.Count > 0 &&
+                (command.Arguments[0].Kind == WorkflowValueKind.String || command.Arguments[0].Kind == WorkflowValueKind.Identifier)
+                ? (command.Arguments[0].Kind == WorkflowValueKind.String ? command.Arguments[0].AsString() : command.Arguments[0].Text)
+                : GetStringKeyword(command, "strategy", "weakest")) ?? "weakest";
+
+            string layout = GetStringKeyword(command, "layout", "vertical");
+
+            Point? customChallengeTap = TryGetPointKeyword(command, "challenge_tap", out var challengePoint)
+                ? challengePoint
+                : null;
+
+            bool autoChallenge = GetBooleanKeyword(command, "challenge", true);
+            double selectWait = GetNumberKeyword(command, "select_wait", 0.8);
+
+            context.Profile.Status = "Arena: Analyzing opponents...";
+
+            using var screenMat = context.CurrentScreenMat != null
+                ? context.CurrentScreenMat.Clone()
+                : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+            if (screenMat == null || screenMat.IsEmpty)
+            {
+                AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Failed to capture screen for opponent evaluation.");
+                return false;
+            }
+
+            var evalResult = ArenaOpponentService.EvaluateOpponents(screenMat, strategy, layout, customChallengeTap);
+            var picked = evalResult.Opponents[evalResult.BestIndex - 1];
+
+            AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Picked Opponent {evalResult.BestIndex} ({picked.Name}, Heroes: {picked.HeroCount}, Threat: {picked.ThreatScore:F1}) -> Challenge");
+
+            // 1. Tap selected card
+            var cardTap = ApplyHumanJitter(evalResult.TapPoint, command, defaultJitter: 4);
+            context.Profile.Status = $"Arena: Select Opponent {evalResult.BestIndex} -> Tap {cardTap.X},{cardTap.Y}";
+            await PerformHumanClickAsync(context, cardTap, command);
+
+            // 2. Wait for selection highlight
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(0.1, selectWait)), context.CancellationToken);
+
+            // 3. Tap Challenge button
+            if (autoChallenge && evalResult.ChallengePoint != Point.Empty)
+            {
+                var challengeTap = ApplyHumanJitter(evalResult.ChallengePoint, command, defaultJitter: 4);
+                context.Profile.Status = $"Arena: Tap Challenge {challengeTap.X},{challengeTap.Y}";
+                await PerformHumanClickAsync(context, challengeTap, command);
+            }
+
+            context.InvalidateScreen();
+
+            if (context.IsScanning)
+            {
+                context.ActionExecutedInScan = true;
+            }
+
+            // 4. Wait for screen transition
+            await DelayFromKeywordAsync(command, context, "wait", defaultSeconds: 2.0);
+            return true;
+        }
+
         private static async Task<bool> ExecuteWaitCommandAsync(WorkflowCommand command, WorkflowRunContext context)
         {
             double seconds;
@@ -991,6 +1056,22 @@ namespace Hauto.Services
             if (command.Keywords.TryGetValue(keyword, out var value) && value.Kind == WorkflowValueKind.Number)
             {
                 return value.AsNumber();
+            }
+            return defaultValue;
+        }
+
+        private static string GetStringKeyword(WorkflowCommand command, string keyword, string defaultValue)
+        {
+            if (command.Keywords.TryGetValue(keyword, out var value))
+            {
+                if (value.Kind == WorkflowValueKind.String)
+                {
+                    return value.AsString() ?? defaultValue;
+                }
+                if (value.Kind == WorkflowValueKind.Identifier)
+                {
+                    return value.Text ?? defaultValue;
+                }
             }
             return defaultValue;
         }
