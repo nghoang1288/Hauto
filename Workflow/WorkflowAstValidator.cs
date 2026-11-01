@@ -18,6 +18,8 @@ namespace Hauto.Workflow
             "wait", "sleep", "random_wait", "rand_wait",
             "status",
             "log", "print",
+            "inc", "count",
+            "set_var", "var", "let",
             "swipe",
             "key", "press_key",
             "text", "input",
@@ -197,6 +199,23 @@ namespace Hauto.Workflow
                     if (command.Arguments.Count < 1)
                     {
                         errors.Add($"Dòng {command.LineNumber}: Lệnh '{name}' yêu cầu 1 chuỗi thông điệp.");
+                    }
+                    break;
+
+                case "inc":
+                case "count":
+                    if (command.Arguments.Count < 1)
+                    {
+                        errors.Add($"Dòng {command.LineNumber}: Lệnh '{name}' yêu cầu tên biến (ví dụ: {name}(\"counter\")).");
+                    }
+                    break;
+
+                case "set_var":
+                case "var":
+                case "let":
+                    if (command.Arguments.Count < 2)
+                    {
+                        errors.Add($"Dòng {command.LineNumber}: Lệnh '{name}' yêu cầu tên biến và giá trị (ví dụ: {name}(\"counter\", 0)).");
                     }
                     break;
 

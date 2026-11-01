@@ -180,6 +180,8 @@ namespace Hauto.Services
                 "wait" or "sleep" or "random_wait" or "rand_wait" => await ExecuteWaitCommandAsync(command, context),
                 "status" => ExecuteStatusCommand(command, context),
                 "log" or "print" => ExecuteLogCommand(command, context),
+                "inc" or "count" => ExecuteIncrementCommand(command, context),
+                "set_var" or "var" or "let" => ExecuteSetVarCommand(command, context),
                 "swipe" => await ExecuteSwipeCommandAsync(command, context),
                 "key" or "press_key" => await ExecuteKeyCommandAsync(command, context),
                 "text" or "input" => await ExecuteTextCommandAsync(command, context),
@@ -408,6 +410,25 @@ namespace Hauto.Services
                     context.StopRequested = true;
                     AppLogger.LogError($"Workflow [{context.WorkflowName}] on [{context.Profile.Name}] stopped: {stopMsg}");
                     return false;
+                }
+
+                if (purchaseSucceeded)
+                {
+                    string? incTarget = null;
+                    if (command.Keywords.TryGetValue("inc", out var incVal) && incVal.Kind == WorkflowValueKind.String)
+                    {
+                        incTarget = incVal.AsString();
+                    }
+                    else if (command.Keywords.TryGetValue("count", out var countVal) && countVal.Kind == WorkflowValueKind.String)
+                    {
+                        incTarget = countVal.AsString();
+                    }
+
+                    if (!string.IsNullOrEmpty(incTarget))
+                    {
+                        double newTotal = context.IncrementVariable(incTarget, 1);
+                        AppLogger.LogInfo($"[{context.Profile.Name}] [SecretShop] Mua thành công {imageName}! Tổng {incTarget} = {newTotal}");
+                    }
                 }
 
                 return true;
@@ -783,15 +804,36 @@ namespace Hauto.Services
         private static bool ExecuteStatusCommand(WorkflowCommand command, WorkflowRunContext context)
         {
             string status = GetStringArgument(command, 0, "status");
-            context.Profile.Status = status;
+            context.Profile.Status = context.InterpolateVariables(status);
             return true;
         }
 
         private static bool ExecuteLogCommand(WorkflowCommand command, WorkflowRunContext context)
         {
             string message = GetStringArgument(command, 0, "message");
-            AppLogger.LogInfo($"[{context.Profile.Name}] {message}");
-            context.Profile.Status = message;
+            string interpolated = context.InterpolateVariables(message);
+            AppLogger.LogInfo($"[{context.Profile.Name}] {interpolated}");
+            context.Profile.Status = interpolated;
+            return true;
+        }
+
+        private static bool ExecuteIncrementCommand(WorkflowCommand command, WorkflowRunContext context)
+        {
+            string varName = GetStringArgument(command, 0, "variable");
+            double amount = GetNumberKeyword(command, "by", 1);
+            if (command.Arguments.Count > 1 && command.Arguments[1].Kind == WorkflowValueKind.Number)
+            {
+                amount = command.Arguments[1].AsNumber();
+            }
+            context.IncrementVariable(varName, amount);
+            return true;
+        }
+
+        private static bool ExecuteSetVarCommand(WorkflowCommand command, WorkflowRunContext context)
+        {
+            string varName = GetStringArgument(command, 0, "variable");
+            double val = GetNumberArgument(command, 1, "value");
+            context.SetVariable(varName, val);
             return true;
         }
 

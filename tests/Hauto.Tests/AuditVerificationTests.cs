@@ -723,5 +723,25 @@ status(""Step 2"")
             Assert.Equal("Dừng do lỗi", context.StopReason);
             Assert.Equal("Dừng do lỗi", profile.Status);
         }
+
+        [Fact]
+        public async Task Test27_Workflow_Variables_Inc_And_Interpolation()
+        {
+            var profile = new ProfileDetail { Name = "TestProfile" };
+            string script = @"
+inc(""refresh"")
+inc(""bm"", 2)
+status(""Shop [Lần {refresh}]: BM={bm} | MM={mm}"")
+";
+            bool valid = WorkflowAstValidator.Validate(script, null, out var errors);
+            Assert.True(valid, string.Join("; ", errors));
+
+            var (signal, context) = await RunWorkflowDetailedAsync(script, profile);
+            Assert.Equal(WorkflowSignal.None, signal);
+            Assert.Equal(1, context.GetVariable("refresh"));
+            Assert.Equal(2, context.GetVariable("bm"));
+            Assert.Equal(0, context.GetVariable("mm"));
+            Assert.Equal("Shop [Lần 1]: BM=2 | MM=0", profile.Status);
+        }
     }
 }
