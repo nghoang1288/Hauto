@@ -333,8 +333,21 @@ namespace Hauto.Services
             }
 
             // Default: "weakest"
-            // Sort by ThreatScore ascending (lowest threat first)
-            var best = opponents.OrderBy(o => o.ThreatScore).First();
+            // 1. Prioritize minimum HeroCount (fodder/derank teams with 1-2 heroes always win):
+            int minHeroes = opponents.Min(o => o.HeroCount);
+            var candidates = opponents.Where(o => o.HeroCount == minHeroes).ToList();
+
+            // 2. Find lowest threat score among candidates with minimum heroes:
+            double minThreat = candidates.Min(o => o.ThreatScore);
+
+            // 3. Anti-jitter / Hysteresis filter:
+            // Candidates within 5.0 points of minThreat are considered tied (fluctuation from Live2D animations).
+            // Stable tie-breaker: consistently pick lower Index (Top > Middle > Bottom).
+            const double JitterTolerance = 5.0;
+            var best = candidates
+                .Where(c => c.ThreatScore <= minThreat + JitterTolerance)
+                .OrderBy(c => c.Index)
+                .First();
 
             string reason = best.HeroCount <= 2
                 ? $"Fodder/Derank defense detected on {best.Name} ({best.HeroCount} hero(es), Threat: {best.ThreatScore:F1})"

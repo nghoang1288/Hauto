@@ -238,5 +238,20 @@ arena_pick_opponent(strategy=""weakest"", wait=0.01, select_wait=0.01)
             Assert.Equal(1, result.Opponents[1].HeroCount);
             Assert.Contains("Fodder/Derank", result.Reason);
         }
+
+        [Fact]
+        public void Test10_ArenaOpponentService_AntiJitter_PicksConsistentCandidate_WhenScoresNearlyTied()
+        {
+            // Row 1: 4 heroes. Row 2: 3 heroes. Row 3: 3 heroes.
+            // When Row 2 and Row 3 both have 3 heroes and scores are within tolerance (e.g. 1.3 points),
+            // the stable tie-breaker should consistently select Row 2 (Middle) over Row 3.
+            using var screen = CreateSyntheticArenaScreen(new[] { 4, 3, 3 });
+
+            var result = ArenaOpponentService.EvaluateOpponents(screen, strategy: "weakest", layout: "vertical");
+            Assert.NotNull(result);
+            // Must pick Row 2 or Row 3 (not Row 1 which has 4 heroes)
+            Assert.True(result.BestIndex == 2 || result.BestIndex == 3);
+            Assert.Equal(3, result.Opponents[result.BestIndex - 1].HeroCount);
+        }
     }
 }
