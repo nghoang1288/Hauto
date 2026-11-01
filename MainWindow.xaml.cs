@@ -223,7 +223,7 @@ namespace Hauto
             }
         }
 
-        private readonly Dictionary<CheckBox, (CollectionViewGroup Group, PropertyChangedEventHandler Handler)> _groupCheckBoxSubscriptions = new();
+        private readonly Dictionary<CheckBox, (List<ProfileDetail> SubscribedItems, EventHandler<PropertyChangedEventArgs> Handler)> _groupCheckBoxSubscriptions = new();
 
         private void GroupHeaderCheckBox_Click(object sender, RoutedEventArgs e)
         {
@@ -253,7 +253,7 @@ namespace Hauto
 
                 UnsubscribeGroupCheckBox(chk);
 
-                PropertyChangedEventHandler handler = (s, args) =>
+                EventHandler<PropertyChangedEventArgs> handler = (s, args) =>
                 {
                     if (args.PropertyName == nameof(ProfileDetail.IsSelected))
                     {
@@ -261,12 +261,13 @@ namespace Hauto
                     }
                 };
 
-                foreach (var item in group.Items.OfType<ProfileDetail>())
+                var items = group.Items.OfType<ProfileDetail>().ToList();
+                foreach (var item in items)
                 {
-                    item.PropertyChanged += handler;
+                    PropertyChangedEventManager.AddHandler(item, handler, nameof(ProfileDetail.IsSelected));
                 }
 
-                _groupCheckBoxSubscriptions[chk] = (group, handler);
+                _groupCheckBoxSubscriptions[chk] = (items, handler);
             }
         }
 
@@ -282,9 +283,9 @@ namespace Hauto
         {
             if (_groupCheckBoxSubscriptions.TryGetValue(chk, out var entry))
             {
-                foreach (var item in entry.Group.Items.OfType<ProfileDetail>())
+                foreach (var item in entry.SubscribedItems)
                 {
-                    item.PropertyChanged -= entry.Handler;
+                    PropertyChangedEventManager.RemoveHandler(item, entry.Handler, nameof(ProfileDetail.IsSelected));
                 }
                 _groupCheckBoxSubscriptions.Remove(chk);
             }

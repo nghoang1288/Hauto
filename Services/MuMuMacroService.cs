@@ -429,15 +429,13 @@ namespace Hauto.Services
                 speed,
                 humanJitter,
                 defaultJitter,
-                tapAction: pt =>
+                tapAction: async pt =>
                 {
-                    profile.Client.Click(profile.Device, pt);
-                    return Task.CompletedTask;
+                    await profile.Client.ClickAsync(profile.Device, pt, cancellationToken);
                 },
-                swipeAction: (p1, p2, dur) =>
+                swipeAction: async (p1, p2, dur) =>
                 {
-                    profile.Client.Swipe(profile.Device, p1.X, p1.Y, p2.X, p2.Y, dur);
-                    return Task.CompletedTask;
+                    await profile.Client.SwipeAsync(profile.Device, p1.X, p1.Y, p2.X, p2.Y, dur, cancellationToken);
                 },
                 cancellationToken: cancellationToken);
 

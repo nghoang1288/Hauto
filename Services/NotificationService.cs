@@ -75,7 +75,7 @@ namespace Hauto.Services
                 var payload = new
                 {
                     chat_id = chatId.Trim(),
-                    text = text,
+                    text = System.Net.WebUtility.HtmlEncode(text ?? string.Empty),
                     parse_mode = "HTML"
                 };
 

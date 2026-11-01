@@ -765,5 +765,106 @@ status(""Shop [Lần {refresh}]: BM={bm} | MM={mm}"")
             bool isBoughtActive = (bool)method.Invoke(null, new object[] { boughtScreen, new Point(1420, 620) })!;
             Assert.False(isBoughtActive, "Disabled/bought button with low green must NOT be detected as active");
         }
+
+        [Fact]
+        public async Task Test29_PauseTokenSource_CancelDuringPause_StateCleanedUp()
+        {
+            var pts = new PauseTokenSource();
+            using var cts = new CancellationTokenSource();
+            cts.Cancel(); // Pre-canceled token
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await pts.PauseAsync(cts.Token);
+            });
+
+            // The state should be cleanly reset: not paused, and cancel pending pause works without error
+            Assert.False(await pts.IsPaused());
+            pts.CancelPendingPause();
+        }
+
+        [Fact]
+        public void Test30_Parser_SingleQuote_ThrowsWorkflowParseException_NotArgumentOutOfRange()
+        {
+            var parser = new PythonLikeWorkflowParser();
+            // Single quote or single double quote should throw WorkflowParseException, not ArgumentOutOfRangeException
+            Assert.Throws<WorkflowParseException>(() => parser.Parse("status(\")"));
+            Assert.Throws<WorkflowParseException>(() => parser.Parse("status(')"));
+        }
+
+        [Fact]
+        public void Test31_ProfileDetail_GetOrCreateRawMat_ReusesBuffer()
+        {
+            var profile = new ProfileDetail { Name = "MatTestProfile" };
+            var mat1 = profile.GetOrCreateRawMat(800, 600, DepthType.Cv8U, 4);
+            Assert.NotNull(mat1);
+            Assert.Equal(800, mat1.Width);
+            Assert.Equal(600, mat1.Height);
+
+            // Same dimension should return the exact same Mat instance
+            var mat2 = profile.GetOrCreateRawMat(800, 600, DepthType.Cv8U, 4);
+            Assert.Same(mat1, mat2);
+
+            // Different dimension should recreate
+            var mat3 = profile.GetOrCreateRawMat(1600, 900, DepthType.Cv8U, 4);
+            Assert.NotSame(mat1, mat3);
+            Assert.Equal(1600, mat3.Width);
+            Assert.Equal(900, mat3.Height);
+
+            profile.Dispose();
+        }
+
+        [Fact]
+        public void Test32_ProfileDetail_StatusChange_FiresNotificationsEfficiently()
+        {
+            var profile = new ProfileDetail { Name = "PerfTestProfile" };
+            var propertyChanges = new List<string>();
+            profile.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName != null)
+                {
+                    propertyChanges.Add(e.PropertyName);
+                }
+            };
+
+            // First status change
+            profile.Status = "Running step 1";
+            Assert.Contains(nameof(ProfileDetail.Status), propertyChanges);
+            Assert.Contains(nameof(ProfileDetail.DisplayStatus), propertyChanges);
+
+            int countFirstChange = propertyChanges.Count;
+
+            // Second status change with same category (both are idle/running)
+            propertyChanges.Clear();
+            profile.Status = "Running step 2";
+            Assert.Contains(nameof(ProfileDetail.Status), propertyChanges);
+            Assert.Contains(nameof(ProfileDetail.DisplayStatus), propertyChanges);
+
+            // Because the category didn't change and online status didn't change,
+            // it should fire only Status and DisplayStatus (2 events), not 19 events!
+            Assert.Equal(2, propertyChanges.Count);
+        }
+
+        [Fact]
+        public void Test33_FindOutPoint2_SqdiffNormed_MatchesExactLocation()
+        {
+            using var mainBmp = new Bitmap(200, 200);
+            using (var g = Graphics.FromImage(mainBmp))
+            {
+                g.Clear(Color.Black);
+                g.FillRectangle(Brushes.Red, new Rectangle(50, 50, 20, 20));
+            }
+
+            using var subBmp = new Bitmap(20, 20);
+            using (var g = Graphics.FromImage(subBmp))
+            {
+                g.Clear(Color.Red);
+            }
+
+            var pt = LDPlayer.FindOutPoint2(mainBmp, subBmp, 0.9);
+            Assert.NotNull(pt);
+            Assert.Equal(50, pt.Value.X);
+            Assert.Equal(50, pt.Value.Y);
+        }
     }
 }

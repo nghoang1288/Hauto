@@ -6,6 +6,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 using Emgu.CV;
 using Emgu.CV.CvEnum;
@@ -386,12 +387,15 @@ namespace Auto_LDPlayer
                     process.Start();
                     var outputTask = process.StandardOutput.ReadToEndAsync();
                     var errorTask = process.StandardError.ReadToEndAsync();
-                    if (!process.WaitForExit(timeout))
+                    var exitTask = process.WaitForExitAsync();
+
+                    if (Task.WaitAny(new Task[] { exitTask }, timeout) == -1)
                     {
                         TryKill(process);
                         continue;
                     }
 
+                    Task.WaitAll(new Task[] { outputTask, errorTask }, 1000);
                     return outputTask.GetAwaiter().GetResult();
                 }
                 catch
@@ -985,7 +989,11 @@ namespace Auto_LDPlayer
             Point minLoc = new();
             Point maxLoc = new();
             CvInvoke.MinMaxLoc(imgout, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
-            return maxLoc;
+            if (minVal <= (1.0 - percent))
+            {
+                return minLoc;
+            }
+            return null;
 
         }
         public static string Adb2(string param, string nameOrId, string cmd, int timeout = 10000, int retry = 1)

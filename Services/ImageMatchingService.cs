@@ -40,7 +40,7 @@ namespace Hauto.Services
             }
         }
 
-        public Mat? GetTemplateMat(string fileName, string? workflowContext = null)
+        public Mat? GetTemplateMatDirect(string fileName, string? workflowContext = null)
         {
             if (string.IsNullOrWhiteSpace(fileName))
             {
@@ -53,7 +53,7 @@ namespace Hauto.Services
             {
                 if (_templateMats.TryGetValue(cacheKey, out var existingMat))
                 {
-                    return existingMat.Clone();
+                    return existingMat;
                 }
 
                 string? filePath = ResolveImagePath(fileName, workflowContext);
@@ -72,7 +72,7 @@ namespace Hauto.Services
                     }
 
                     _templateMats[cacheKey] = mat;
-                    return mat.Clone();
+                    return mat;
                 }
                 catch (Exception ex)
                 {
@@ -80,6 +80,11 @@ namespace Hauto.Services
                     return null;
                 }
             }
+        }
+
+        public Mat? GetTemplateMat(string fileName, string? workflowContext = null)
+        {
+            return GetTemplateMatDirect(fileName, workflowContext)?.Clone();
         }
 
         public Rectangle? GetTemplateSearchRegion(string fileName, string? workflowContext = null)
@@ -165,7 +170,7 @@ namespace Hauto.Services
             }
         }
 
-        public Mat? GetTemplateGrayMat(string fileName, string? workflowContext = null)
+        public Mat? GetTemplateGrayMatDirect(string fileName, string? workflowContext = null)
         {
             if (string.IsNullOrWhiteSpace(fileName))
             {
@@ -178,7 +183,7 @@ namespace Hauto.Services
             {
                 if (_templateGrayMats.TryGetValue(cacheKey, out var existingMat))
                 {
-                    return existingMat.Clone();
+                    return existingMat;
                 }
 
                 if (!_templateMats.TryGetValue(cacheKey, out var colorMat))
@@ -219,8 +224,13 @@ namespace Hauto.Services
                 }
 
                 _templateGrayMats[cacheKey] = gray;
-                return gray.Clone();
+                return gray;
             }
+        }
+
+        public Mat? GetTemplateGrayMat(string fileName, string? workflowContext = null)
+        {
+            return GetTemplateGrayMatDirect(fileName, workflowContext)?.Clone();
         }
 
         public Point GetLocation(Bitmap screen, string name, int x1 = 0, int y1 = 0, int x2 = 0, int y2 = 0, bool randomClick = true, double percent = 0.9)
@@ -274,13 +284,13 @@ namespace Hauto.Services
                 return new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty);
             }
 
-            using var templateMat = GetTemplateMat(name, workflowContext);
+            var templateMat = GetTemplateMatDirect(name, workflowContext);
             if (templateMat == null)
             {
                 return new ImageMatchOutcome(ImageMatchStatus.Error, Point.Empty);
             }
 
-            using var templateGray = GetTemplateGrayMat(name, workflowContext);
+            var templateGray = GetTemplateGrayMatDirect(name, workflowContext);
 
             Point? imagePos = null;
             int offsetX = 0;

@@ -2726,9 +2726,11 @@ namespace Hauto.ViewModel
 
             if (!started)
             {
+                profile.CurrentWorkflow = string.Empty;
                 profile.Status = $"Could not start {workflowName}: previous task busy";
                 tokenSource.Dispose();
                 pauseToken.CancelPendingPause();
+                NotifyKpiChanged();
             }
         }
 
@@ -3218,6 +3220,29 @@ namespace Hauto.ViewModel
 
             ThemeManager.ThemeChanged -= OnThemeChanged;
             ImageMatchingService.Instance.Dispose();
+
+            try
+            {
+                if (Profiles != null)
+                {
+                    foreach (var profile in Profiles)
+                    {
+                        try
+                        {
+                            profile.Dispose();
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                _subWindow?.Close();
+                _subWindow = null;
+            }
+            catch { }
         }
 
     }

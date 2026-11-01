@@ -406,12 +406,12 @@ namespace Hauto.Workflow
                 throw new WorkflowParseException(lineNumber, "Missing argument value.");
             }
 
-            if ((text[0] == '"' && text[^1] == '"') || (text[0] == '\'' && text[^1] == '\''))
+            if (text.Length >= 2 && ((text[0] == '"' && text[^1] == '"') || (text[0] == '\'' && text[^1] == '\'')))
             {
                 return WorkflowValue.String(Unescape(text[1..^1]));
             }
 
-            if (text[0] == '(' && text[^1] == ')')
+            if (text.Length >= 2 && text[0] == '(' && text[^1] == ')')
             {
                 var values = SplitTopLevel(text[1..^1])
                     .Select(part => ParseValue(part.Trim(), lineNumber))

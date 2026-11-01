@@ -193,14 +193,31 @@ namespace Hauto.ViewModel
                     _tokenSource?.Cancel();
                     _pauseSource?.CancelPendingPause();
 
-                    // If called on the UI Dispatcher thread, avoid blocking the message pump for 3s
+                    // If called on the UI Dispatcher thread, pump frames to avoid blocking message pump / deadlocking
                     var dispatcher = Application.Current?.Dispatcher;
-                    int waitTimeoutMs = (dispatcher != null && dispatcher.CheckAccess()) ? 100 : 3000;
-
-                    if (!_Task.Wait(waitTimeoutMs))
+                    if (dispatcher != null && dispatcher.CheckAccess())
                     {
-                        Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait ({waitTimeoutMs}ms).");
-                        return false;
+                        var frame = new System.Windows.Threading.DispatcherFrame();
+                        using var cts = new CancellationTokenSource(100);
+                        using (cts.Token.Register(() => frame.Continue = false))
+                        {
+                            _Task.ContinueWith(_ => frame.Continue = false);
+                            System.Windows.Threading.Dispatcher.PushFrame(frame);
+                        }
+
+                        if (!_Task.IsCompleted)
+                        {
+                            Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait (100ms).");
+                            return false;
+                        }
+                    }
+                    else
+                    {
+                        if (!_Task.Wait(3000))
+                        {
+                            Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait (3000ms).");
+                            return false;
+                        }
                     }
                 }
                 catch (AggregateException) { }
@@ -283,6 +300,8 @@ namespace Hauto.ViewModel
         {
             try
             {
+                _pauseRequested = false;
+                _paused = false;
                 _pauseConfirmationTcs?.TrySetCanceled();
                 _resumeRequestTcs?.TrySetResult(true);
             }
@@ -358,12 +377,32 @@ namespace Hauto.ViewModel
                     _pauseRequestAsyncLock.Release();
                 }
 
-                if (pauseConfirmationTask != null)
+                try
                 {
-                    await pauseConfirmationTask;
-                }
+                    if (pauseConfirmationTask != null)
+                    {
+                        await pauseConfirmationTask;
+                    }
 
-                _paused = true;
+                    _paused = true;
+                }
+                catch (OperationCanceledException)
+                {
+                    await _pauseRequestAsyncLock.WaitAsync(CancellationToken.None);
+                    try
+                    {
+                        _pauseRequested = false;
+                        _resumeRequestTcs?.TrySetCanceled();
+                        _pauseConfirmationTcs?.TrySetCanceled();
+                        _resumeRequestTcs = null;
+                        _pauseConfirmationTcs = null;
+                    }
+                    finally
+                    {
+                        _pauseRequestAsyncLock.Release();
+                    }
+                    throw;
+                }
             }
             finally
             {

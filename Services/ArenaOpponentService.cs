@@ -51,8 +51,8 @@ namespace Hauto.Services
         public const double EmptySlotStdThreshold = 35.0;
         public const double EmptySlotBrightnessThreshold = 45.0;
 
-        public static readonly Point DefaultChallengePoint = new(1417, 820);
-        public static readonly Point AlternativeChallengePoint = new(1400, 830);
+        public static readonly Point DefaultChallengePoint = new(826, 836);
+        public static readonly Point AlternativeChallengePoint = new(826, 836);
 
         // Standard 1600x900 Vertical Layout (3 rows: Top, Middle, Bottom)
         public static readonly Point Row1TapPoint = new(800, 210);

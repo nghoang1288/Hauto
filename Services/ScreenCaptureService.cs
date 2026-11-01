@@ -96,7 +96,7 @@ namespace Hauto.Services
                         int bpp = (int)fb.Header.Bpp;
                         int channels = bpp == 32 ? 4 : (bpp == 24 ? 3 : 4);
 
-                        using var rawMat = new Mat(h, w, DepthType.Cv8U, channels);
+                        var rawMat = profile.GetOrCreateRawMat(w, h, DepthType.Cv8U, channels);
                         int copyLen = Math.Min(fb.Data.Length, rawMat.Step * h);
                         Marshal.Copy(fb.Data, 0, rawMat.DataPointer, copyLen);
 

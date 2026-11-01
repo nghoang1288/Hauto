@@ -228,25 +228,56 @@ namespace Hauto.Model
             set
             {
                 if (string.Equals(_Status, value, StringComparison.Ordinal)) return;
+                bool prevIsOnline = IsOnline;
+                bool prevIsLaunching = IsLaunching;
+                bool prevIsError = IsError;
+                bool prevIsPaused = IsPaused;
+                string prevCategory = GroupStatusCategory;
+
                 _Status = value ?? string.Empty;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(DisplayStatus));
-                OnPropertyChanged(nameof(IsRunning));
-                OnPropertyChanged(nameof(IsError));
-                OnPropertyChanged(nameof(IsPaused));
-                OnPropertyChanged(nameof(IsOnline));
-                OnPropertyChanged(nameof(CanLaunch));
-                OnPropertyChanged(nameof(IsLaunching));
-                OnPropertyChanged(nameof(CanClickLaunch));
-                OnPropertyChanged(nameof(LaunchButtonIcon));
-                OnPropertyChanged(nameof(LaunchButtonText));
-                OnPropertyChanged(nameof(LaunchButtonVisibility));
-                OnPropertyChanged(nameof(ActiveActionsVisibility));
-                OnPropertyChanged(nameof(StatusBadgeBackground));
-                OnPropertyChanged(nameof(StatusBadgeBorder));
-                OnPropertyChanged(nameof(StatusBadgeForeground));
-                OnPropertyChanged(nameof(StatusDotBrush));
-                OnPropertyChanged(nameof(GroupStatusCategory));
+
+                bool nowIsOnline = IsOnline;
+                bool nowIsLaunching = IsLaunching;
+                bool nowIsError = IsError;
+                bool nowIsPaused = IsPaused;
+                string nowCategory = GroupStatusCategory;
+
+                if (prevIsOnline != nowIsOnline)
+                {
+                    OnPropertyChanged(nameof(IsOnline));
+                    OnPropertyChanged(nameof(CanLaunch));
+                    OnPropertyChanged(nameof(ActiveActionsVisibility));
+                    OnPropertyChanged(nameof(LaunchButtonVisibility));
+                }
+
+                if (prevIsLaunching != nowIsLaunching)
+                {
+                    OnPropertyChanged(nameof(IsLaunching));
+                    OnPropertyChanged(nameof(CanClickLaunch));
+                    OnPropertyChanged(nameof(LaunchButtonIcon));
+                    OnPropertyChanged(nameof(LaunchButtonText));
+                }
+
+                if (prevIsError != nowIsError)
+                {
+                    OnPropertyChanged(nameof(IsError));
+                }
+
+                if (prevIsPaused != nowIsPaused)
+                {
+                    OnPropertyChanged(nameof(IsPaused));
+                }
+
+                if (!string.Equals(prevCategory, nowCategory, StringComparison.Ordinal))
+                {
+                    OnPropertyChanged(nameof(GroupStatusCategory));
+                    OnPropertyChanged(nameof(StatusBadgeBackground));
+                    OnPropertyChanged(nameof(StatusBadgeBorder));
+                    OnPropertyChanged(nameof(StatusBadgeForeground));
+                    OnPropertyChanged(nameof(StatusDotBrush));
+                }
             }
         }
 
@@ -526,6 +557,31 @@ namespace Hauto.Model
             }
         }
 
+        private Emgu.CV.Mat? _rawCaptureMat;
+        private readonly object _rawMatLock = new();
+
+        public Emgu.CV.Mat GetOrCreateRawMat(int width, int height, Emgu.CV.CvEnum.DepthType depth, int channels)
+        {
+            lock (_rawMatLock)
+            {
+                if (_rawCaptureMat == null || _rawCaptureMat.Width != width || _rawCaptureMat.Height != height || _rawCaptureMat.NumberOfChannels != channels)
+                {
+                    _rawCaptureMat?.Dispose();
+                    _rawCaptureMat = new Emgu.CV.Mat(height, width, depth, channels);
+                }
+                return _rawCaptureMat;
+            }
+        }
+
+        public void DisposeRawCaptureMat()
+        {
+            lock (_rawMatLock)
+            {
+                _rawCaptureMat?.Dispose();
+                _rawCaptureMat = null;
+            }
+        }
+
         public void DisposeFramebuffer()
         {
             Framebuffer? toDispose = null;
@@ -541,13 +597,23 @@ namespace Hauto.Model
                 {
                     try
                     {
-                        if (CaptureLock.CurrentCount == 0)
+                        bool acquired = await CaptureLock.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                        try
                         {
-                            await Task.Delay(200).ConfigureAwait(false);
+                            toDispose.Dispose();
                         }
-                        toDispose.Dispose();
+                        finally
+                        {
+                            if (acquired)
+                            {
+                                CaptureLock.Release();
+                            }
+                        }
                     }
-                    catch { }
+                    catch
+                    {
+                        try { toDispose.Dispose(); } catch { }
+                    }
                 });
             }
         }
@@ -559,6 +625,7 @@ namespace Hauto.Model
                 CancelRecovery();
                 StopTask();
                 DisposeFramebuffer();
+                DisposeRawCaptureMat();
                 CaptureLock.Dispose();
             }
             catch

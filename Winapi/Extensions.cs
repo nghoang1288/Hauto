@@ -110,6 +110,10 @@ namespace Hautoo.Winapi
             {
                 int width = windowRect.right - windowRect.left;
                 int height = windowRect.bottom - windowRect.top;
+                if (width <= 0 || height <= 0)
+                {
+                    return null;
+                }
                 switch (type)
                 {
                     case CaptureType.PrintWindow:
