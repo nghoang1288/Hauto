@@ -289,6 +289,7 @@ namespace Hauto.Services
                 await PerformHumanClickAsync(context, actualTap, command);
                 if (TryGetPointKeyword(command, "then_tap", out var thenTap))
                 {
+                    await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.5);
                     var jitteredThen = ApplyHumanJitter(thenTap, command);
                     context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
                     await PerformHumanClickAsync(context, jitteredThen, command);
@@ -367,6 +368,7 @@ namespace Hauto.Services
                     await PerformHumanClickAsync(context, actualTap, command);
                     if (TryGetPointKeyword(command, "then_tap", out var thenTap))
                     {
+                        await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.5);
                         var jitteredThen = ApplyHumanJitter(thenTap, command);
                         context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
                         await PerformHumanClickAsync(context, jitteredThen, command);
@@ -439,6 +441,7 @@ namespace Hauto.Services
             await PerformHumanClickAsync(context, point, command);
             if (TryGetPointKeyword(command, "then_tap", out var thenTap))
             {
+                await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.5);
                 var jitteredThen = ApplyHumanJitter(thenTap, command);
                 context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
                 await PerformHumanClickAsync(context, jitteredThen, command);

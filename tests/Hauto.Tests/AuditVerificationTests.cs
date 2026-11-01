@@ -666,5 +666,25 @@ namespace Hauto.Tests
             Assert.Equal(50, tapOffset.X);
             Assert.Equal(-20, tapOffset.Y);
         }
+
+        [Fact]
+        public async Task Test25_TapCommand_ThenTap_SupportsThenWait()
+        {
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("tap(100, 200, then_tap=(300, 400), then_wait=0.05)");
+            Assert.Single(script.Steps);
+            var cmdStep = Assert.IsType<WorkflowCommandStep>(script.Steps[0]);
+            Assert.True(cmdStep.Command.Keywords.ContainsKey("then_tap"));
+            Assert.True(cmdStep.Command.Keywords.ContainsKey("then_wait"));
+            Assert.Equal(0.05, cmdStep.Command.Keywords["then_wait"].AsNumber());
+
+            var profile = new ProfileDetail { Name = "TestProfile" };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await RunWorkflowAsync("tap(100, 200, then_tap=(300, 400), then_wait=0.05)", profile);
+            sw.Stop();
+
+            Assert.StartsWith("Then tap", profile.Status);
+            Assert.True(sw.ElapsedMilliseconds >= 30, $"Elapsed {sw.ElapsedMilliseconds}ms should be >= 30ms");
+        }
     }
 }
