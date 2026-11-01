@@ -65,6 +65,8 @@ namespace Hauto.Workflow
         public bool IsScanning { get; set; }
         public bool ActionExecutedInScan { get; set; }
         public System.Drawing.Point? LastFoundPoint { get; set; }
+        public bool StopRequested { get; set; }
+        public string? StopReason { get; set; }
 
         public void InvalidateScreen()
         {

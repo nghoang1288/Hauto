@@ -34,6 +34,23 @@ namespace Hauto.Tests
             await (Task)engineMethod.Invoke(null, new object[] { script.Steps, runContext, scanGate })!;
         }
 
+        private static async Task<(WorkflowSignal Signal, WorkflowRunContext Context)> RunWorkflowDetailedAsync(string source, ProfileDetail profile, PauseTokenSource? pause = null, CancellationToken cancellationToken = default)
+        {
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse(source);
+            Func<PauseTokenSource, CancellationToken, Task<bool>> scanGate = async (s, t) =>
+            {
+                await s.Token.PauseIfRequestedAsync(t);
+                return true;
+            };
+
+            var runContext = new WorkflowRunContext(profile, pause ?? new PauseTokenSource(), cancellationToken, "TestWorkflow");
+            var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var task = (Task<WorkflowSignal>)engineMethod.Invoke(null, new object[] { script.Steps, runContext, scanGate })!;
+            var signal = await task;
+            return (signal, runContext);
+        }
+
         [Fact]
         public async Task Test01_ThreadController_NoTaskOverlap_WhenRestarting()
         {
@@ -685,6 +702,26 @@ namespace Hauto.Tests
 
             Assert.StartsWith("Then tap", profile.Status);
             Assert.True(sw.ElapsedMilliseconds >= 30, $"Elapsed {sw.ElapsedMilliseconds}ms should be >= 30ms");
+        }
+
+        [Fact]
+        public async Task Test26_Workflow_StopCommand_HaltsWorkflowImmediately()
+        {
+            var profile = new ProfileDetail { Name = "TestProfile" };
+            string script = @"
+status(""Step 1"")
+stop(""Dừng do lỗi"")
+status(""Step 2"")
+";
+            bool valid = WorkflowAstValidator.Validate(script, null, out var errors);
+            Assert.True(valid, string.Join("; ", errors));
+            Assert.Empty(errors);
+
+            var (signal, context) = await RunWorkflowDetailedAsync(script, profile);
+            Assert.Equal(WorkflowSignal.Stop, signal);
+            Assert.True(context.StopRequested);
+            Assert.Equal("Dừng do lỗi", context.StopReason);
+            Assert.Equal("Dừng do lỗi", profile.Status);
         }
     }
 }

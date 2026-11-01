@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AdvancedSharpAdbClient;
 using Emgu.CV;
+using Emgu.CV.Structure;
 using Hauto.Core;
 using Hauto.Model;
 using Hauto.Workflow;
@@ -23,6 +24,11 @@ namespace Hauto.Services
         {
             foreach (var step in steps)
             {
+                if (context.StopRequested)
+                {
+                    return WorkflowSignal.Stop;
+                }
+
                 if (context.CancellationToken.IsCancellationRequested)
                 {
                     return WorkflowSignal.Stop;
@@ -30,7 +36,7 @@ namespace Hauto.Services
 
                 await context.PauseToken.PauseIfRequestedAsync(context.CancellationToken);
 
-                if (context.CancellationToken.IsCancellationRequested)
+                if (context.CancellationToken.IsCancellationRequested || context.StopRequested)
                 {
                     return WorkflowSignal.Stop;
                 }
@@ -41,6 +47,10 @@ namespace Hauto.Services
                         if (await ExecuteWorkflowCommandAsync(commandStep.Command, context, waitForScanCycle) && context.IsScanning)
                         {
                             context.ActionExecutedInScan = true;
+                        }
+                        if (context.StopRequested)
+                        {
+                            return WorkflowSignal.Stop;
                         }
                         break;
 
@@ -176,8 +186,54 @@ namespace Hauto.Services
                 "restart_app" or "relaunch_app" => await ExecuteRestartAppCommandAsync(command, context),
                 "mumu_macro" or "run_macro" or "play_macro" => await ExecuteMuMuMacroCommandAsync(command, context),
                 "notify" or "telegram" or "discord" => await ExecuteNotifyCommandAsync(command, context),
+                "stop" or "exit" => ExecuteStopCommand(command, context),
                 _ => throw new WorkflowParseException(command.LineNumber, $"Unsupported command '{command.Name}'.")
             };
+        }
+
+        private static bool ExecuteStopCommand(WorkflowCommand command, WorkflowRunContext context)
+        {
+            string msg = command.Arguments.Count > 0 && command.Arguments[0].Kind == WorkflowValueKind.String
+                ? command.Arguments[0].AsString()
+                : "Workflow stopped";
+            context.Profile.Status = msg;
+            context.StopReason = msg;
+            context.StopRequested = true;
+            AppLogger.LogWarn($"Workflow [{context.WorkflowName}] on [{context.Profile.Name}] stopped: {msg}");
+            return false;
+        }
+
+        private static bool IsBuyButtonActive(Mat mat, Point point)
+        {
+            if (mat == null || mat.IsEmpty) return false;
+            try
+            {
+                int minX = Math.Max(0, point.X - 10);
+                int maxX = Math.Min(mat.Width - 1, point.X + 10);
+                int minY = Math.Max(0, point.Y - 10);
+                int maxY = Math.Min(mat.Height - 1, point.Y + 10);
+
+                using var patch = new Mat(mat, new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1));
+                using var img = patch.ToImage<Emgu.CV.Structure.Bgr, byte>();
+                int greenCount = 0;
+                for (int y = 0; y < img.Height; y++)
+                {
+                    for (int x = 0; x < img.Width; x++)
+                    {
+                        var pixel = img[y, x];
+                        if (pixel.Green > 35 && pixel.Green > pixel.Red + 10 && pixel.Green > pixel.Blue + 10)
+                        {
+                            greenCount++;
+                            if (greenCount >= 5) return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static Point ApplyHumanJitter(Point point, WorkflowCommand command, int defaultJitter = 4)
@@ -283,22 +339,77 @@ namespace Hauto.Services
                     location = new Point(location.X + offsetPoint.X, location.Y + offsetPoint.Y);
                 }
 
-                // Default human jitter and micro-delay
-                var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
-                context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
-                await PerformHumanClickAsync(context, actualTap, command);
-                if (TryGetPointKeyword(command, "then_tap", out var thenTap))
+                int maxRetries = (int)Math.Round(GetNumberKeyword(command, "retry", 1));
+                bool stopOnFail = GetBooleanKeyword(command, "stop_on_fail", false);
+                int attempts = 0;
+                bool purchaseSucceeded = false;
+
+                while (attempts < maxRetries && !context.CancellationToken.IsCancellationRequested)
                 {
-                    await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.5);
-                    var jitteredThen = ApplyHumanJitter(thenTap, command);
-                    context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
-                    await PerformHumanClickAsync(context, jitteredThen, command);
+                    attempts++;
+                    var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
+                    context.Profile.Status = attempts == 1 
+                        ? $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}"
+                        : $"Retrying {imageName} ({attempts}/{maxRetries}) -> Tap {actualTap.X},{actualTap.Y}";
+
+                    await PerformHumanClickAsync(context, actualTap, command);
+
+                    if (TryGetPointKeyword(command, "then_tap", out var thenTap))
+                    {
+                        await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.8);
+                        var jitteredThen = ApplyHumanJitter(thenTap, command);
+                        context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                        await PerformHumanClickAsync(context, jitteredThen, command);
+                    }
+
+                    if (context.IsScanning)
+                    {
+                        context.ActionExecutedInScan = true;
+                    }
+
+                    await DelayFromKeywordAsync(command, context, "wait", defaultSeconds: 1.5);
+
+                    if (maxRetries > 1 || stopOnFail)
+                    {
+                        using var verifyMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                        if (verifyMat != null && !verifyMat.IsEmpty)
+                        {
+                            bool buttonStillActive = IsBuyButtonActive(verifyMat, actualTap);
+                            if (!buttonStillActive)
+                            {
+                                purchaseSucceeded = true;
+                                context.Profile.Status = $"Purchased {imageName} successfully!";
+                                break;
+                            }
+                            if (attempts < maxRetries)
+                            {
+                                context.Profile.Status = $"Lag/Miss detected on {imageName}. Retrying in 1s ({attempts}/{maxRetries})...";
+                                await Task.Delay(1000, context.CancellationToken);
+                            }
+                        }
+                        else
+                        {
+                            purchaseSucceeded = true;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        purchaseSucceeded = true;
+                        break;
+                    }
                 }
-                if (context.IsScanning)
+
+                if (!purchaseSucceeded && stopOnFail)
                 {
-                    context.ActionExecutedInScan = true;
+                    string stopMsg = $"[BẢO VỆ TÀI NGUYÊN] Mua '{imageName}' thất bại sau {maxRetries} lần thử (nghi mạng lag/kẹt)! Đã dừng workflow.";
+                    context.Profile.Status = stopMsg;
+                    context.StopReason = stopMsg;
+                    context.StopRequested = true;
+                    AppLogger.LogError($"Workflow [{context.WorkflowName}] on [{context.Profile.Name}] stopped: {stopMsg}");
+                    return false;
                 }
-                await DelayFromKeywordAsync(command, context, "wait");
+
                 return true;
             }
             catch (Emgu.CV.Util.CvException cvEx)

@@ -23,7 +23,8 @@ namespace Hauto.Workflow
             "text", "input",
             "restart_app", "relaunch_app",
             "mumu_macro", "run_macro", "play_macro",
-            "notify", "telegram", "discord"
+            "notify", "telegram", "discord",
+            "stop", "exit"
         };
 
         private static readonly HashSet<string> SupportedConditions = new(StringComparer.OrdinalIgnoreCase)
