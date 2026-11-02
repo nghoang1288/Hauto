@@ -866,5 +866,27 @@ status(""Shop [Lần {refresh}]: BM={bm} | MM={mm}"")
             Assert.Equal(50, pt.Value.X);
             Assert.Equal(50, pt.Value.Y);
         }
+
+        [Fact]
+        public async Task Test34_Workflow_CustomStatus_NotOverwrittenByActions_And_AutoRefreshedByInc()
+        {
+            var profile = new ProfileDetail { Name = "TestProfile" };
+            string script = @"
+inc(""refresh"")
+status(""{refresh} Refresh: BM={bm} | MM={mm} "")
+wait(0.01)
+swipe(100, 200, 100, 50, duration=10, wait=0.01)
+inc(""bm"")
+";
+            bool valid = WorkflowAstValidator.Validate(script, null, out var errors);
+            Assert.True(valid, string.Join("; ", errors));
+
+            var (signal, context) = await RunWorkflowDetailedAsync(script, profile);
+            Assert.Equal(WorkflowSignal.None, signal);
+            Assert.True(context.HasCustomStatus);
+            Assert.Equal("{refresh} Refresh: BM={bm} | MM={mm} ", context.LastStatusTemplate);
+            // After inc("bm"), status should be auto-refreshed without action steps clobbering it!
+            Assert.Equal("1 Refresh: BM=1 | MM=0 ", profile.Status);
+        }
     }
 }

@@ -67,6 +67,8 @@ namespace Hauto.Workflow
         public System.Drawing.Point? LastFoundPoint { get; set; }
         public bool StopRequested { get; set; }
         public string? StopReason { get; set; }
+        public bool HasCustomStatus { get; set; }
+        public string? LastStatusTemplate { get; set; }
 
         public void InvalidateScreen()
         {

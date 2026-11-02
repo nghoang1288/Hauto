@@ -343,7 +343,10 @@ namespace Hauto.Services
                     }
                     if (outcome.Status != ImageMatchStatus.Found)
                     {
-                        context.Profile.Status = $"Not found {imageName}";
+                        if (!context.HasCustomStatus && !context.IsScanning)
+                        {
+                            context.Profile.Status = $"Not found {imageName}";
+                        }
                         return false;
                     }
                     var location = outcome.Location;
@@ -359,7 +362,10 @@ namespace Hauto.Services
                     // check if the item is ALREADY purchased before clicking (e.g. Scrolled item from page 1).
                     if ((maxRetries > 1 || stopOnFail) && currentMat != null && !IsBuyButtonActive(currentMat, location))
                     {
-                        context.Profile.Status = $"{imageName} đã mua trước đó, bỏ qua.";
+                        if (!context.HasCustomStatus)
+                        {
+                            context.Profile.Status = $"{imageName} đã mua trước đó, bỏ qua.";
+                        }
                         AppLogger.LogInfo($"[{context.Profile.Name}] [{context.WorkflowName}] {imageName} tại ({location.X},{location.Y}) đã mua trước đó (nút không active), bỏ qua không mua lại.");
                         return true;
                     }
@@ -373,9 +379,12 @@ namespace Hauto.Services
                     var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) 
                         ? ApplyHumanJitter(tapPoint, command) 
                         : ApplyHumanJitter(location, command);
-                    context.Profile.Status = attempts == 1 
-                        ? $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}"
-                        : $"Retrying {imageName} ({attempts}/{maxRetries}) -> Tap {actualTap.X},{actualTap.Y}";
+                    if (!context.HasCustomStatus)
+                    {
+                        context.Profile.Status = attempts == 1 
+                            ? $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}"
+                            : $"Retrying {imageName} ({attempts}/{maxRetries}) -> Tap {actualTap.X},{actualTap.Y}";
+                    }
 
                     await PerformHumanClickAsync(context, actualTap, command);
 
@@ -383,7 +392,10 @@ namespace Hauto.Services
                     {
                         await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.8);
                         var jitteredThen = ApplyHumanJitter(thenTap, command);
-                        context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                        if (!context.HasCustomStatus)
+                        {
+                            context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                        }
                         await PerformHumanClickAsync(context, jitteredThen, command);
                     }
 
@@ -404,7 +416,10 @@ namespace Hauto.Services
                             if (!buttonStillActive)
                             {
                                 purchaseSucceeded = true;
-                                context.Profile.Status = $"Purchased {imageName} successfully!";
+                                if (!context.HasCustomStatus)
+                                {
+                                    context.Profile.Status = $"Purchased {imageName} successfully!";
+                                }
                                 break;
                             }
                             if (attempts < maxRetries)
@@ -452,6 +467,10 @@ namespace Hauto.Services
                     {
                         double newTotal = context.IncrementVariable(incTarget, 1);
                         AppLogger.LogInfo($"[{context.Profile.Name}] [SecretShop] Mua thành công {imageName}! Tổng {incTarget} = {newTotal}");
+                        if (!string.IsNullOrEmpty(context.LastStatusTemplate))
+                        {
+                            context.Profile.Status = context.InterpolateVariables(context.LastStatusTemplate);
+                        }
                     }
                 }
 
@@ -526,13 +545,19 @@ namespace Hauto.Services
                         location = new Point(location.X + offsetPoint.X, location.Y + offsetPoint.Y);
                     }
                     var actualTap = TryGetPointKeyword(command, "tap", out var tapPoint) ? ApplyHumanJitter(tapPoint, command) : location;
-                    context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
+                    if (!context.HasCustomStatus)
+                    {
+                        context.Profile.Status = $"Found {imageName} -> Tap {actualTap.X},{actualTap.Y}";
+                    }
                     await PerformHumanClickAsync(context, actualTap, command);
                     if (TryGetPointKeyword(command, "then_tap", out var thenTap))
                     {
                         await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.5);
                         var jitteredThen = ApplyHumanJitter(thenTap, command);
-                        context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                        if (!context.HasCustomStatus)
+                        {
+                            context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                        }
                         await PerformHumanClickAsync(context, jitteredThen, command);
                     }
                     if (context.IsScanning)
@@ -544,26 +569,38 @@ namespace Hauto.Services
                 }
                 if (outcome.Status == ImageMatchStatus.Busy)
                 {
-                    context.Profile.Status = $"Busy matching {imageName}";
+                    if (!context.HasCustomStatus)
+                    {
+                        context.Profile.Status = $"Busy matching {imageName}";
+                    }
                     await DelayFromKeywordAsync(command, context, "wait");
                     continue;
                 }
                 if (outcome.Status == ImageMatchStatus.Error)
                 {
-                    context.Profile.Status = $"Match error {imageName}";
+                    if (!context.HasCustomStatus)
+                    {
+                        context.Profile.Status = $"Match error {imageName}";
+                    }
                     await DelayFromKeywordAsync(command, context, "wait");
                     continue;
                 }
                 if (TryGetPointKeyword(command, "miss_tap", out var missTap))
                 {
                     var jitteredMiss = ApplyHumanJitter(missTap, command);
-                    context.Profile.Status = $"Searching {imageName} -> Miss tap {jitteredMiss.X},{jitteredMiss.Y}";
+                    if (!context.HasCustomStatus)
+                    {
+                        context.Profile.Status = $"Searching {imageName} -> Miss tap {jitteredMiss.X},{jitteredMiss.Y}";
+                    }
                     await PerformHumanClickAsync(context, jitteredMiss, command);
                     await DelayFromKeywordAsync(command, context, "miss_wait");
                 }
                 else
                 {
-                    context.Profile.Status = $"Searching {imageName}...";
+                    if (!context.HasCustomStatus)
+                    {
+                        context.Profile.Status = $"Searching {imageName}...";
+                    }
                     await DelayFromKeywordAsync(command, context, "wait");
                 }
             }
@@ -599,13 +636,19 @@ namespace Hauto.Services
 
             // Human jitter applied by default (±4 px default, or custom jitter=N, or jitter=0 / random=False to disable)
             point = ApplyHumanJitter(point, command, defaultJitter: 4);
-            context.Profile.Status = $"Tap {point.X},{point.Y}";
+            if (!context.HasCustomStatus)
+            {
+                context.Profile.Status = $"Tap {point.X},{point.Y}";
+            }
             await PerformHumanClickAsync(context, point, command);
             if (TryGetPointKeyword(command, "then_tap", out var thenTap))
             {
                 await DelayFromKeywordAsync(command, context, "then_wait", defaultSeconds: 0.5);
                 var jitteredThen = ApplyHumanJitter(thenTap, command);
-                context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                if (!context.HasCustomStatus)
+                {
+                    context.Profile.Status = $"Then tap {jitteredThen.X},{jitteredThen.Y}";
+                }
                 await PerformHumanClickAsync(context, jitteredThen, command);
             }
             if (context.IsScanning)
@@ -647,7 +690,10 @@ namespace Hauto.Services
                 }
             }
             long speed = (long)Math.Round(GetNumberKeyword(command, "duration", GetNumberKeyword(command, "speed", 300)));
-            context.Profile.Status = $"Swipe ({x1},{y1}) -> ({x2},{y2})";
+            if (!context.HasCustomStatus)
+            {
+                context.Profile.Status = $"Swipe ({x1},{y1}) -> ({x2},{y2})";
+            }
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
                 if (GetBooleanKeyword(command, "human_delay", true))
@@ -925,12 +971,18 @@ namespace Hauto.Services
                 double maxSec = command.Arguments[1].AsNumber();
                 if (maxSec < minSec) (minSec, maxSec) = (maxSec, minSec);
                 seconds = Math.Round(minSec + (Random.Shared.NextDouble() * (maxSec - minSec)), 2);
-                context.Profile.Status = $"Wait rand {seconds}s ({minSec}-{maxSec})";
+                if (!context.HasCustomStatus)
+                {
+                    context.Profile.Status = $"Wait rand {seconds}s ({minSec}-{maxSec})";
+                }
             }
             else
             {
                 seconds = GetNumberArgument(command, 0, "seconds");
-                context.Profile.Status = $"Wait {seconds}s";
+                if (!context.HasCustomStatus)
+                {
+                    context.Profile.Status = $"Wait {seconds}s";
+                }
             }
             return await DelayAsync(TimeSpan.FromSeconds(seconds), context.CancellationToken);
         }
@@ -938,6 +990,8 @@ namespace Hauto.Services
         private static bool ExecuteStatusCommand(WorkflowCommand command, WorkflowRunContext context)
         {
             string status = GetStringArgument(command, 0, "status");
+            context.HasCustomStatus = true;
+            context.LastStatusTemplate = status;
             context.Profile.Status = context.InterpolateVariables(status);
             return true;
         }
@@ -947,7 +1001,10 @@ namespace Hauto.Services
             string message = GetStringArgument(command, 0, "message");
             string interpolated = context.InterpolateVariables(message);
             AppLogger.LogInfo($"[{context.Profile.Name}] {interpolated}");
-            context.Profile.Status = interpolated;
+            if (!context.HasCustomStatus)
+            {
+                context.Profile.Status = interpolated;
+            }
             return true;
         }
 
@@ -960,6 +1017,10 @@ namespace Hauto.Services
                 amount = command.Arguments[1].AsNumber();
             }
             context.IncrementVariable(varName, amount);
+            if (!string.IsNullOrEmpty(context.LastStatusTemplate))
+            {
+                context.Profile.Status = context.InterpolateVariables(context.LastStatusTemplate);
+            }
             return true;
         }
 
@@ -968,6 +1029,10 @@ namespace Hauto.Services
             string varName = GetStringArgument(command, 0, "variable");
             double val = GetNumberArgument(command, 1, "value");
             context.SetVariable(varName, val);
+            if (!string.IsNullOrEmpty(context.LastStatusTemplate))
+            {
+                context.Profile.Status = context.InterpolateVariables(context.LastStatusTemplate);
+            }
             return true;
         }
 
