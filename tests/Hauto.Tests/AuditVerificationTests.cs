@@ -888,5 +888,37 @@ inc(""bm"")
             // After inc("bm"), status should be auto-refreshed without action steps clobbering it!
             Assert.Equal("1 Refresh: BM=1 | MM=0 ", profile.Status);
         }
+
+        [Fact]
+        public async Task Test35_UntilClick_InvalidatesScreen_And_PollsLiveFrames()
+        {
+            var profile = new ProfileDetail { Name = "LiveCaptureProfile" };
+            var pts = new PauseTokenSource();
+            using var cts = new CancellationTokenSource();
+            var context = new WorkflowRunContext(profile, pts, cts.Token, "TestWf");
+
+            // Populate context with a dummy stale screen
+            using var staleMat = new Mat(900, 1600, Emgu.CV.CvEnum.DepthType.Cv8U, 3);
+            context.CurrentScreenMat = staleMat;
+
+            // ExecuteUntilClickCommandAsync should invalidate the stale screen immediately
+            var untilClickCmd = new WorkflowCommand(1, "until_click",
+                new List<WorkflowValue> { WorkflowValue.String("non_existent_img_to_timeout") },
+                new Dictionary<string, WorkflowValue>
+                {
+                    { "timeout", WorkflowValue.Numeric(0.05) }
+                });
+
+            var executeUntilClick = typeof(WorkflowExecutionEngine).GetMethod("ExecuteUntilClickCommandAsync",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+            Func<PauseTokenSource, CancellationToken, Task<bool>> dummyWait = (_, _) => Task.FromResult(true);
+            var task = (Task<bool>)executeUntilClick.Invoke(null, new object[] { untilClickCmd, context, dummyWait })!;
+            bool res = await task;
+
+            Assert.False(res);
+            // CurrentScreenMat must be nullified/invalidated
+            Assert.Null(context.CurrentScreenMat);
+        }
     }
 }

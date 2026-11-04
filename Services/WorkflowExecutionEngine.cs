@@ -497,6 +497,9 @@ namespace Hauto.Services
             WorkflowRunContext context,
             Func<PauseTokenSource, CancellationToken, Task<bool>> waitForScanCycle)
         {
+            // Invalidate any pre-existing screen cache to ensure live polling from device
+            context.InvalidateScreen();
+
             string imageName = GetStringArgument(command, 0, "image");
             string? templatePath = ImageMatchingService.ResolveImagePath(imageName, context.WorkflowName);
             if (string.IsNullOrEmpty(templatePath) || !System.IO.File.Exists(templatePath))
@@ -523,9 +526,7 @@ namespace Hauto.Services
                 {
                     return false;
                 }
-                using var screenMat = context.CurrentScreenMat != null
-                ? context.CurrentScreenMat.Clone()
-                : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                using var screenMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
                 if (screenMat == null || screenMat.IsEmpty)
                 {
                     if (context.CancellationToken.IsCancellationRequested || !context.RecordCaptureResult(false))
@@ -560,6 +561,7 @@ namespace Hauto.Services
                         }
                         await PerformHumanClickAsync(context, jitteredThen, command);
                     }
+                    context.InvalidateScreen();
                     if (context.IsScanning)
                     {
                         context.ActionExecutedInScan = true;
@@ -655,6 +657,7 @@ namespace Hauto.Services
             {
                 context.ActionExecutedInScan = true;
             }
+            context.InvalidateScreen();
             await DelayFromKeywordAsync(command, context, "wait");
             return true;
         }
@@ -707,6 +710,7 @@ namespace Hauto.Services
             {
                 context.ActionExecutedInScan = true;
             }
+            context.InvalidateScreen();
             await DelayFromKeywordAsync(command, context, "wait");
             return true;
         }
@@ -746,6 +750,7 @@ namespace Hauto.Services
             {
                 context.ActionExecutedInScan = true;
             }
+            context.InvalidateScreen();
             await DelayFromKeywordAsync(command, context, "wait");
             return true;
         }
@@ -770,6 +775,7 @@ namespace Hauto.Services
             {
                 context.ActionExecutedInScan = true;
             }
+            context.InvalidateScreen();
             await DelayFromKeywordAsync(command, context, "wait");
             return true;
         }
