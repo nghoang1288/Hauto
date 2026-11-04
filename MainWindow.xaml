@@ -1022,9 +1022,10 @@
 
                             <CheckBox Content="🛡️  Tự động phục hồi khi giả lập sập / văng (Auto-Heal)"
                                       IsChecked="{Binding SettingData.AutoRecoverOnCrash, Mode=TwoWay}"
+                                      IsEnabled="False"
                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                       FontWeight="Medium"
-                                      ToolTip="Tự động khởi động lại giả lập và chạy tiếp kịch bản đang dở nếu giả lập bị crash"
+                                      ToolTip="Tính năng đang được bảo trì an toàn"
                                       Margin="0,0,0,10"/>
 
                             <DockPanel Margin="0,0,0,16">

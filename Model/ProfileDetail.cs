@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using AdvancedSharpAdbClient;
+using Hauto.Core;
 using Hauto.ViewModel;
 
 namespace Hauto.Model
@@ -510,15 +511,23 @@ namespace Hauto.Model
                 {
                     _ = Task.Run(async () =>
                     {
+                        bool acquired = false;
                         try
                         {
-                            if (CaptureLock.CurrentCount == 0)
+                            acquired = await CaptureLock.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                            if (acquired)
                             {
-                                await Task.Delay(200).ConfigureAwait(false);
+                                oldFb.Dispose();
                             }
-                            oldFb.Dispose();
                         }
                         catch { }
+                        finally
+                        {
+                            if (acquired)
+                            {
+                                try { CaptureLock.Release(); } catch { }
+                            }
+                        }
                     });
                 }
             }
@@ -595,24 +604,34 @@ namespace Hauto.Model
             {
                 _ = Task.Run(async () =>
                 {
+                    bool acquired = false;
                     try
                     {
-                        bool acquired = await CaptureLock.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                        try
+                        acquired = await CaptureLock.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                        if (acquired)
                         {
                             toDispose.Dispose();
                         }
-                        finally
+                        else
                         {
-                            if (acquired)
+                            AppLogger.LogWarn($"DisposeFramebuffer: CaptureLock timeout (2s) on {Name}, skipping dispose to prevent crash.");
+                        }
+                    }
+                    catch (ObjectDisposedException) { }
+                    catch (Exception ex)
+                    {
+                        AppLogger.LogWarn($"DisposeFramebuffer error on {Name}: {ex.Message}");
+                    }
+                    finally
+                    {
+                        if (acquired)
+                        {
+                            try
                             {
                                 CaptureLock.Release();
                             }
+                            catch (ObjectDisposedException) { }
                         }
-                    }
-                    catch
-                    {
-                        try { toDispose.Dispose(); } catch { }
                     }
                 });
             }
@@ -624,12 +643,33 @@ namespace Hauto.Model
             {
                 CancelRecovery();
                 StopTask();
-                DisposeFramebuffer();
+
+                try
+                {
+                    if (!CaptureLock.Wait(500))
+                    {
+                        AppLogger.LogWarn($"ProfileDetail.Dispose: CaptureLock busy on {Name}, forcing cleanup.");
+                    }
+                }
+                catch (ObjectDisposedException) { }
+
+                lock (_framebufferLock)
+                {
+                    _framebuffer?.Dispose();
+                    _framebuffer = null;
+                }
+
                 DisposeRawCaptureMat();
-                CaptureLock.Dispose();
+
+                try
+                {
+                    CaptureLock.Dispose();
+                }
+                catch (ObjectDisposedException) { }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLogger.LogWarn($"ProfileDetail.Dispose error on {Name}: {ex.Message}");
             }
         }
     }

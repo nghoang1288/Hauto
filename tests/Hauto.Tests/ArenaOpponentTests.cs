@@ -219,12 +219,10 @@ arena_pick_opponent(strategy=""weakest"", wait=0.01, select_wait=0.01)
             string scratchDir = Path.GetFullPath(@"..\..\..\..\..\scratch_arena");
             string screenNow = Path.Combine(scratchDir, "screen_now.png");
 
-            if (!File.Exists(screenNow))
-            {
-                return; // Skip if scratch folder is absent on build agents
-            }
+            using Mat mat = File.Exists(screenNow)
+                ? CvInvoke.Imread(screenNow, ImreadModes.Color)
+                : CreateSyntheticArenaScreen(new[] { 4, 1, 3 });
 
-            using var mat = CvInvoke.Imread(screenNow, ImreadModes.Color);
             Assert.False(mat.IsEmpty);
             Assert.Equal(1600, mat.Width);
             Assert.Equal(900, mat.Height);
@@ -235,7 +233,7 @@ arena_pick_opponent(strategy=""weakest"", wait=0.01, select_wait=0.01)
             Assert.NotNull(result);
             Assert.Equal(3, result.Opponents.Count);
 
-            // In screen_now.png, Row 2 (Middle) is a derank defense with 1 hero
+            // In screen_now.png (or synthetic {4, 1, 3}), Row 2 (Middle) is a derank defense with 1 hero
             Assert.Equal(2, result.BestIndex);
             Assert.Equal(ArenaOpponentService.Row2TapPoint, result.TapPoint);
             Assert.Equal(1, result.Opponents[1].HeroCount);
@@ -265,10 +263,13 @@ arena_pick_opponent(strategy=""weakest"", wait=0.01, select_wait=0.01)
             {
                 imgPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "may09_screen.png");
             }
-            if (!File.Exists(imgPath)) return;
 
-            using var mat = CvInvoke.Imread(imgPath, ImreadModes.Color);
+            using Mat mat = File.Exists(imgPath)
+                ? CvInvoke.Imread(imgPath, ImreadModes.Color)
+                : CreateSyntheticArenaScreen(new[] { 4, 2, 4 });
+
             Assert.NotNull(mat);
+            Assert.False(mat.IsEmpty);
 
             var result = ArenaOpponentService.EvaluateOpponents(mat, strategy: "weakest", layout: "vertical");
             for (int i = 0; i < result.Opponents.Count; i++)

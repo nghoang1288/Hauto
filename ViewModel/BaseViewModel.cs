@@ -47,10 +47,21 @@ namespace Hauto.ViewModel
         private CancellationTokenSource? _tokenSource;
         [Newtonsoft.Json.JsonIgnore]
         private PauseTokenSource? _pauseSource;
+        [Newtonsoft.Json.JsonIgnore]
+        private CancellationTokenSource? _pendingTokenSource;
+        [Newtonsoft.Json.JsonIgnore]
+        private volatile bool _stopRequested;
 
         public bool StopTask()
         {
+            _stopRequested = true;
             _pauseSource?.CancelPendingPause();
+            try
+            {
+                _pendingTokenSource?.Cancel();
+            }
+            catch { }
+
             if (_Task == null && _tokenSource == null)
             {
                 return true;
@@ -77,7 +88,14 @@ namespace Hauto.ViewModel
 
         public async Task<bool> StopTaskAsync(int timeoutMs = 2000)
         {
+            _stopRequested = true;
             _pauseSource?.CancelPendingPause();
+            try
+            {
+                _pendingTokenSource?.Cancel();
+            }
+            catch { }
+
             if (_Task == null || _tokenSource == null)
             {
                 return true;
@@ -146,6 +164,9 @@ namespace Hauto.ViewModel
                 throw new ArgumentNullException(nameof(action));
             }
 
+            _stopRequested = false;
+            _pendingTokenSource = tokenSource;
+
             if (_Task != null && !_Task.IsCompleted)
             {
                 try
@@ -156,15 +177,24 @@ namespace Hauto.ViewModel
                     if (completedTask != _Task || !_Task.IsCompleted)
                     {
                         Hauto.Core.AppLogger.LogWarn($"StartTaskAsync: previous task {_Task.Id} did not complete within {timeoutMs}ms.");
+                        _pendingTokenSource = null;
                         return false;
                     }
                 }
                 catch (Exception ex)
                 {
                     Hauto.Core.AppLogger.LogError("StartTaskAsync wait error", ex);
+                    _pendingTokenSource = null;
                     return false;
                 }
                 _Task = null;
+            }
+
+            if (_stopRequested || (tokenSource != null && tokenSource.IsCancellationRequested))
+            {
+                Hauto.Core.AppLogger.LogInfo("StartTaskAsync: Stop requested while waiting for previous task. Aborting new task startup.");
+                _pendingTokenSource = null;
+                return false;
             }
 
             try
@@ -172,6 +202,7 @@ namespace Hauto.ViewModel
                 Interlocked.Increment(ref _runId);
                 _tokenSource = tokenSource;
                 _pauseSource = pauseSource;
+                _pendingTokenSource = null;
                 _Task = tokenSource == null
                     ? Task.Run(() => action())
                     : Task.Run(() => action(), tokenSource.Token);
@@ -180,12 +211,16 @@ namespace Hauto.ViewModel
             }
             catch
             {
+                _pendingTokenSource = null;
                 return false;
             }
         }
 
         private bool StartTaskCore(AsyncThreadAction action, CancellationTokenSource? tokenSource, PauseTokenSource? pauseSource)
         {
+            _stopRequested = false;
+            _pendingTokenSource = tokenSource;
+
             if (_Task != null && !_Task.IsCompleted)
             {
                 try
@@ -200,6 +235,7 @@ namespace Hauto.ViewModel
                     if (!_Task.Wait(waitTimeoutMs))
                     {
                         Hauto.Core.AppLogger.LogWarn($"StartTaskCore: previous task {_Task.Id} is still running after cancellation wait ({waitTimeoutMs}ms).");
+                        _pendingTokenSource = null;
                         return false;
                     }
                 }
@@ -207,9 +243,16 @@ namespace Hauto.ViewModel
                 catch (Exception ex)
                 {
                     Hauto.Core.AppLogger.LogError("Error waiting for previous task to cancel", ex);
+                    _pendingTokenSource = null;
                     return false;
                 }
                 _Task = null;
+            }
+
+            if (_stopRequested || (tokenSource != null && tokenSource.IsCancellationRequested))
+            {
+                _pendingTokenSource = null;
+                return false;
             }
 
             try
@@ -217,6 +260,7 @@ namespace Hauto.ViewModel
                 Interlocked.Increment(ref _runId);
                 _tokenSource = tokenSource;
                 _pauseSource = pauseSource;
+                _pendingTokenSource = null;
                 _Task = tokenSource == null
                     ? Task.Run(() => action())
                     : Task.Run(() => action(), tokenSource.Token);
@@ -225,6 +269,7 @@ namespace Hauto.ViewModel
             }
             catch
             {
+                _pendingTokenSource = null;
                 return false;
             }
         }

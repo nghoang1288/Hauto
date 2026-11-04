@@ -920,5 +920,243 @@ inc(""bm"")
             // CurrentScreenMat must be nullified/invalidated
             Assert.Null(context.CurrentScreenMat);
         }
+
+        [Fact]
+        public async Task Test36_WaitCommand_DoesNotShowWaitStatus_WhenSecondsLessOrEqualToOne()
+        {
+            var profile = new ProfileDetail { Name = "WaitTestProfile", Status = "Idle" };
+            var pts = new PauseTokenSource();
+            using var cts = new CancellationTokenSource(50);
+            var context = new WorkflowRunContext(profile, pts, cts.Token, "TestWf");
+
+            var executeWait = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWaitCommandAsync",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+            // 1. wait <= 1.0s (e.g. 0.01s or 1.0s) -> Status should NOT be changed to "Wait 1s"
+            var waitShortCmd = new WorkflowCommand(1, "wait", new List<WorkflowValue> { WorkflowValue.Numeric(0.01) }, new Dictionary<string, WorkflowValue>());
+            var task1 = (Task<bool>)executeWait.Invoke(null, new object[] { waitShortCmd, context })!;
+            await task1;
+            Assert.Equal("Idle", profile.Status);
+
+            // 2. wait > 1.0s (e.g. 2s) -> Status SHOULD show "Wait 2s"
+            var waitLongCmd = new WorkflowCommand(2, "wait", new List<WorkflowValue> { WorkflowValue.Numeric(2) }, new Dictionary<string, WorkflowValue>());
+            var task2 = (Task<bool>)executeWait.Invoke(null, new object[] { waitLongCmd, context })!;
+            await task2;
+            Assert.Equal("Wait 2s", profile.Status);
+        }
+
+        [Theory]
+        [InlineData(101, 101)]
+        [InlineData(100, 101)]
+        [InlineData(101, 100)]
+        [InlineData(257, 319)]
+        public void Test37_PyramidMatch_FindsTemplate_AtOddCoordinates(int targetX, int targetY)
+        {
+            // Large screen Mat to trigger pyramid match (width * height > 400,000)
+            using var screenMat = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screenMat.SetTo(new MCvScalar(20, 20, 20));
+
+            // Create template with distinctive pattern (40x40 >= 24x24)
+            using var templateMat = new Mat(40, 40, DepthType.Cv8U, 3);
+            templateMat.SetTo(new MCvScalar(50, 120, 200));
+            // Add a cross and circle so it's very distinct
+            CvInvoke.Circle(templateMat, new Point(20, 20), 12, new MCvScalar(255, 255, 0), 2);
+            CvInvoke.Line(templateMat, new Point(5, 5), new Point(35, 35), new MCvScalar(0, 255, 255), 2);
+
+            // Copy template onto screenMat at (targetX, targetY)
+            var targetRect = new Rectangle(targetX, targetY, templateMat.Width, templateMat.Height);
+            using var screenRoi = new Mat(screenMat, targetRect);
+            templateMat.CopyTo(screenRoi);
+
+            // Execute FindOutPoint
+            var found = LDPlayer.FindOutPoint(screenMat, templateMat, 0.95, null, out var status);
+
+            Assert.Equal(ImageMatchStatus.Found, status);
+            Assert.NotNull(found);
+            Assert.Equal(targetX, found.Value.X);
+            Assert.Equal(targetY, found.Value.Y);
+        }
+
+        [Fact]
+        public async Task Test38_MatCacheLifecycle_SafeUnderConcurrentInvalidation()
+        {
+            var service = ImageMatchingService.Instance;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var token = cts.Token;
+            var exceptions = new List<Exception>();
+
+            var tasks = new List<Task>();
+
+            // Reader tasks
+            for (int i = 0; i < 4; i++)
+            {
+                tasks.Add(Task.Run(() =>
+                {
+                    while (!token.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            using var mat = service.GetTemplateMat("skip");
+                            if (mat != null)
+                            {
+                                Assert.False(mat.IsEmpty);
+                                Assert.True(mat.Width > 0);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            lock (exceptions) exceptions.Add(ex);
+                        }
+                    }
+                }));
+            }
+
+            // Invalidator task
+            tasks.Add(Task.Run(async () =>
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        service.InvalidateTemplateCache("skip");
+                        await Task.Delay(5);
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (exceptions) exceptions.Add(ex);
+                    }
+                }
+            }));
+
+            await Task.WhenAll(tasks);
+            Assert.Empty(exceptions);
+        }
+
+        [Fact]
+        public async Task Test39_StopTask_AbortsPendingRestartTask()
+        {
+            var controller = new ThreadController();
+            using var oldCts = new CancellationTokenSource();
+            var oldPts = new PauseTokenSource();
+
+            var oldTaskStartedTcs = new TaskCompletionSource<bool>();
+            var oldTaskContinueTcs = new TaskCompletionSource<bool>();
+
+            // 1. Start old task that blocks until oldTaskContinueTcs is set
+            bool startedOld = controller.StartTask(async () =>
+            {
+                oldTaskStartedTcs.TrySetResult(true);
+                await oldTaskContinueTcs.Task;
+            }, oldCts, oldPts);
+            Assert.True(startedOld);
+            await oldTaskStartedTcs.Task;
+
+            // 2. Launch StartTaskAsync with timeout, which will wait on the old task
+            using var newCts = new CancellationTokenSource();
+            var newPts = new PauseTokenSource();
+            bool newTaskExecuted = false;
+
+            var restartTask = Task.Run(async () =>
+            {
+                return await controller.StartTaskAsync(async () =>
+                {
+                    newTaskExecuted = true;
+                    await Task.Yield();
+                }, newCts, newPts, timeoutMs: 3000);
+            });
+
+            // Allow StartTaskAsync to enter Task.WhenAny wait
+            await Task.Delay(100);
+
+            // 3. User calls StopTask() while StartTaskAsync is waiting!
+            controller.StopTask();
+
+            // Release old task now so WhenAny finishes
+            oldTaskContinueTcs.TrySetResult(true);
+
+            // Wait for StartTaskAsync to complete
+            bool restartResult = await restartTask;
+
+            // StartTaskAsync MUST return false and abort starting the new task!
+            Assert.False(restartResult);
+            Assert.False(newTaskExecuted);
+        }
+
+        [Theory]
+        [InlineData(1600, 900, 826, 836)]
+        [InlineData(1280, 720, 661, 669)]
+        [InlineData(1920, 1080, 991, 1003)]
+        public void Test40_ArenaChallengePoint_ScalesCorrectlyAcrossResolutions(int width, int height, int expectedX, int expectedY)
+        {
+            var pt = ArenaOpponentService.GetScaledChallengePoint(width, height);
+            Assert.Equal(expectedX, pt.X);
+            Assert.Equal(expectedY, pt.Y);
+
+            // Also test via EvaluateOpponents
+            using var screen = new Mat(height, width, DepthType.Cv8U, 3);
+            screen.SetTo(new MCvScalar(50, 50, 50));
+            var eval = ArenaOpponentService.EvaluateOpponents(screen, strategy: "weakest", layout: "vertical");
+            Assert.Equal(expectedX, eval.ChallengePoint.X);
+            Assert.Equal(expectedY, eval.ChallengePoint.Y);
+        }
+
+        [Fact]
+        public void Test41_IsScreenValid_ReturnsFalse_ForBlackOrEmptyScreen()
+        {
+            var isScreenValidMethod = typeof(WorkflowExecutionEngine).GetMethod("IsScreenValid",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+
+            // Null Mat
+            bool nullRes = (bool)isScreenValidMethod.Invoke(null, new object?[] { null })!;
+            Assert.False(nullRes);
+
+            // Empty Mat
+            using var emptyMat = new Mat();
+            bool emptyRes = (bool)isScreenValidMethod.Invoke(null, new object[] { emptyMat })!;
+            Assert.False(emptyRes);
+
+            // Black screen (mean < 20)
+            using var blackMat = new Mat(900, 1600, DepthType.Cv8U, 3);
+            blackMat.SetTo(new MCvScalar(5, 5, 5));
+            bool blackRes = (bool)isScreenValidMethod.Invoke(null, new object[] { blackMat })!;
+            Assert.False(blackRes);
+
+            // Valid screen (mean >= 20)
+            using var validMat = new Mat(900, 1600, DepthType.Cv8U, 3);
+            validMat.SetTo(new MCvScalar(50, 50, 50));
+            bool validRes = (bool)isScreenValidMethod.Invoke(null, new object[] { validMat })!;
+            Assert.True(validRes);
+        }
+
+        [Fact]
+        public async Task Test42_ExecuteArenaPickOpponent_AbortsWhenLobbyNotDetected()
+        {
+            var profile = new ProfileDetail { Name = "ArenaTimeoutProfile", Status = "Idle" };
+            var pts = new PauseTokenSource();
+            using var cts = new CancellationTokenSource(2000);
+            var context = new WorkflowRunContext(profile, pts, cts.Token, "TestArenaWf");
+
+            // Set current screen to all black (NOT Arena lobby)
+            using var blackMat = new Mat(900, 1600, DepthType.Cv8U, 3);
+            blackMat.SetTo(new MCvScalar(0, 0, 0));
+            context.CurrentScreenMat = blackMat.Clone();
+
+            var executeArenaCmd = typeof(WorkflowExecutionEngine).GetMethod("ExecuteArenaPickOpponentCommandAsync",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+
+            var arenaCmd = new WorkflowCommand(1, "arena_pick_opponent",
+                new List<WorkflowValue>(),
+                new Dictionary<string, WorkflowValue>
+                {
+                    { "timeout", WorkflowValue.Numeric(0.1) } // Fast 100ms timeout
+                });
+
+            var task = (Task<bool>)executeArenaCmd.Invoke(null, new object[] { arenaCmd, context })!;
+            bool result = await task;
+
+            // Must return false and NOT click anything
+            Assert.False(result);
+            Assert.Contains("Không tìm thấy sảnh Arena", profile.Status);
+        }
     }
 }

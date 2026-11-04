@@ -1937,7 +1937,7 @@ namespace Hauto.ViewModel
 
         public void AutoArrangeMuMu()
         {
-            MuMuArrangeService.ArrangeActiveMuMuWindows();
+            _ = Task.Run(() => MuMuArrangeService.ArrangeActiveMuMuWindows());
         }
 
         private void ApplySortInternal()

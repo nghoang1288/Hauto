@@ -206,6 +206,26 @@ namespace Hauto.Services
             return false;
         }
 
+        private static bool IsScreenValid(Mat? mat)
+        {
+            if (mat == null || mat.IsEmpty || mat.Width <= 0 || mat.Height <= 0)
+            {
+                return false;
+            }
+            try
+            {
+                var mean = CvInvoke.Mean(mat);
+                double avg = mat.NumberOfChannels >= 3
+                    ? (mean.V0 + mean.V1 + mean.V2) / 3.0
+                    : mean.V0;
+                return avg >= 20.0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static bool IsBuyButtonActive(Mat mat, Point point)
         {
             if (mat == null || mat.IsEmpty) return false;
@@ -360,7 +380,7 @@ namespace Hauto.Services
 
                     // Pre-check: If buy button verification is enabled (via retry or stop_on_fail),
                     // check if the item is ALREADY purchased before clicking (e.g. Scrolled item from page 1).
-                    if ((maxRetries > 1 || stopOnFail) && currentMat != null && !IsBuyButtonActive(currentMat, location))
+                    if ((maxRetries > 1 || stopOnFail) && currentMat != null && !currentMat.IsEmpty && IsScreenValid(currentMat) && !IsBuyButtonActive(currentMat, location))
                     {
                         if (!context.HasCustomStatus)
                         {
@@ -408,30 +428,52 @@ namespace Hauto.Services
 
                     if (maxRetries > 1 || stopOnFail)
                     {
-                        using var verifyMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
-                        if (verifyMat != null && !verifyMat.IsEmpty)
+                        Mat? verifyMat = null;
+                        for (int capAttempt = 0; capAttempt < 3; capAttempt++)
                         {
-                            // Verify using base location (anchor of buy button) rather than jittered tap
-                            bool buttonStillActive = IsBuyButtonActive(verifyMat, location);
-                            if (!buttonStillActive)
+                            verifyMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                            if (IsScreenValid(verifyMat))
                             {
-                                purchaseSucceeded = true;
-                                if (!context.HasCustomStatus)
-                                {
-                                    context.Profile.Status = $"Purchased {imageName} successfully!";
-                                }
                                 break;
                             }
-                            if (attempts < maxRetries)
+                            verifyMat?.Dispose();
+                            verifyMat = null;
+                            if (capAttempt < 2)
                             {
-                                context.Profile.Status = $"Lag/Miss detected on {imageName}. Retrying in 1s ({attempts}/{maxRetries})...";
-                                await Task.Delay(1000, context.CancellationToken);
+                                await Task.Delay(300, context.CancellationToken);
                             }
                         }
-                        else
+
+                        using (verifyMat)
                         {
-                            purchaseSucceeded = true;
-                            break;
+                            if (verifyMat != null && IsScreenValid(verifyMat))
+                            {
+                                // Verify using base location (anchor of buy button) rather than jittered tap
+                                bool buttonStillActive = IsBuyButtonActive(verifyMat, location);
+                                if (!buttonStillActive)
+                                {
+                                    purchaseSucceeded = true;
+                                    if (!context.HasCustomStatus)
+                                    {
+                                        context.Profile.Status = $"Purchased {imageName} successfully!";
+                                    }
+                                    break;
+                                }
+                                if (attempts < maxRetries)
+                                {
+                                    context.Profile.Status = $"Lag/Miss detected on {imageName}. Retrying in 1s ({attempts}/{maxRetries})...";
+                                    await Task.Delay(1000, context.CancellationToken);
+                                }
+                            }
+                            else
+                            {
+                                AppLogger.LogWarn($"[{context.Profile.Name}] [{context.WorkflowName}] Failed to capture valid screen for purchase verification (black screen or capture failure) on {imageName}.");
+                                if (attempts < maxRetries)
+                                {
+                                    context.Profile.Status = $"Black screen/capture failed on {imageName}. Retrying in 1s ({attempts}/{maxRetries})...";
+                                    await Task.Delay(1000, context.CancellationToken);
+                                }
+                            }
                         }
                     }
                     else
@@ -909,10 +951,10 @@ namespace Hauto.Services
 
                 if ((DateTime.UtcNow - startTime).TotalSeconds >= timeoutSeconds)
                 {
-                    AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Timed out waiting for Arena lobby ({timeoutSeconds}s). Proceeding with current screen.");
+                    AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Timed out waiting for Arena lobby ({timeoutSeconds}s).");
                     break;
                 }
-
+                
                 context.Profile.Status = "Arena: Waiting for Arena lobby...";
                 if (TryGetPointKeyword(command, "miss_tap", out var missTap))
                 {
@@ -928,9 +970,11 @@ namespace Hauto.Services
 
             using (screenMat)
             {
-                if (screenMat == null || screenMat.IsEmpty)
+                if (screenMat == null || screenMat.IsEmpty || !ArenaOpponentService.IsArenaLobby(screenMat))
                 {
-                    AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Failed to capture screen for opponent evaluation.");
+                    string msg = $"Arena: Không tìm thấy sảnh Arena (quá thời gian chờ {timeoutSeconds:F0}s), dừng thao tác";
+                    context.Profile.Status = msg;
+                    AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] {msg}");
                     return false;
                 }
 
@@ -977,7 +1021,7 @@ namespace Hauto.Services
                 double maxSec = command.Arguments[1].AsNumber();
                 if (maxSec < minSec) (minSec, maxSec) = (maxSec, minSec);
                 seconds = Math.Round(minSec + (Random.Shared.NextDouble() * (maxSec - minSec)), 2);
-                if (!context.HasCustomStatus)
+                if (!context.HasCustomStatus && seconds > 1.0)
                 {
                     context.Profile.Status = $"Wait rand {seconds}s ({minSec}-{maxSec})";
                 }
@@ -985,7 +1029,7 @@ namespace Hauto.Services
             else
             {
                 seconds = GetNumberArgument(command, 0, "seconds");
-                if (!context.HasCustomStatus)
+                if (!context.HasCustomStatus && seconds > 1.0)
                 {
                     context.Profile.Status = $"Wait {seconds}s";
                 }

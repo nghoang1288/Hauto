@@ -845,12 +845,10 @@ namespace Auto_LDPlayer
 
                     try
                     {
-                        bool ranPyramid = false;
                         // Giai đoạn 1: PyrDown 2x tìm ứng viên nhanh (khi template đủ lớn >= 24x24)
                         if (templateGray.Width >= 24 && templateGray.Height >= 24 &&
                             screenGray.Width >= 200 && screenGray.Height >= 200)
                         {
-                            ranPyramid = true;
                             using var screenSmall = new Mat();
                             using var templateSmall = new Mat();
                             CvInvoke.PyrDown(screenGray, screenSmall);
@@ -895,19 +893,16 @@ namespace Auto_LDPlayer
                             }
                         }
 
-                        // Giai đoạn dự phòng: chỉ chạy quét toàn màn hình độ phân giải gốc nếu kim tự tháp không chạy được
-                        // (template quá nhỏ < 24x24 hoặc ảnh nhỏ < 200x200).
-                        if (!ranPyramid)
+                        // Giai đoạn fallback: Nếu kim tự tháp không tìm thấy kết quả hoặc không chạy được
+                        // (do phase shift, tọa độ lẻ, hoặc nén mất nét), BẮT BUỘC fallback sang quét toàn màn hình độ phân giải gốc.
+                        CvInvoke.MatchTemplate(screenGray, templateGray, result, TemplateMatchingType.CcoeffNormed);
+                        double minVal = 0, maxVal = 0;
+                        Point minLoc = new(), maxLoc = new();
+                        CvInvoke.MinMaxLoc(result, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
+                        if (maxVal >= percent)
                         {
-                            CvInvoke.MatchTemplate(screenGray, templateGray, result, TemplateMatchingType.CcoeffNormed);
-                            double minVal = 0, maxVal = 0;
-                            Point minLoc = new(), maxLoc = new();
-                            CvInvoke.MinMaxLoc(result, ref minVal, ref maxVal, ref minLoc, ref maxLoc);
-                            if (maxVal >= percent)
-                            {
-                                status = ImageMatchStatus.Found;
-                                return maxLoc;
-                            }
+                            status = ImageMatchStatus.Found;
+                            return maxLoc;
                         }
 
                         status = ImageMatchStatus.NotFound;

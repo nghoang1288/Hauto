@@ -109,6 +109,15 @@ namespace Hauto.Services
             }
         }
 
+        public static Point GetScaledChallengePoint(int screenWidth, int screenHeight)
+        {
+            double scaleX = screenWidth / 1600.0;
+            double scaleY = screenHeight / 900.0;
+            int cx = (int)Math.Round(DefaultChallengePoint.X * scaleX);
+            int cy = (int)Math.Round(DefaultChallengePoint.Y * scaleY);
+            return new Point(cx, cy);
+        }
+
         /// <summary>
         /// Evaluates all 3 opponents on screen and selects the best target according to strategy.
         /// </summary>
@@ -125,7 +134,7 @@ namespace Hauto.Services
 
             Point finalChallengeTap = challengeTap.HasValue && challengeTap.Value != Point.Empty
                 ? challengeTap.Value
-                : DefaultChallengePoint;
+                : GetScaledChallengePoint(screenMat.Width, screenMat.Height);
 
             using var grayMat = new Mat();
             if (screenMat.NumberOfChannels > 1)
