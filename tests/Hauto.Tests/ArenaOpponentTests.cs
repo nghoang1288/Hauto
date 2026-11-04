@@ -23,15 +23,15 @@ namespace Hauto.Tests
             mat.SetTo(new MCvScalar(30, 30, 30));
 
             // Row configs (Vertical standard)
-            int[] yStarts = { 130, 350, 570 };
-            int[] slotXs = { 400, 500, 600, 700 };
+            int[] yStarts = { 250, 430, 605 };
+            int[] slotXs = { 730, 830, 930, 1030 };
 
             for (int r = 0; r < 3; r++)
             {
                 int heroLimit = r < heroesPerRow.Length ? heroesPerRow[r] : 4;
                 for (int s = 0; s < 4; s++)
                 {
-                    var rect = new Rectangle(slotXs[s], yStarts[r], 95, 160);
+                    var rect = new Rectangle(slotXs[s], yStarts[r], 95, 120);
                     using var roi = new Mat(mat, rect);
                     if (s < heroLimit)
                     {
@@ -255,6 +255,38 @@ arena_pick_opponent(strategy=""weakest"", wait=0.01, select_wait=0.01)
             // Must pick Row 2 or Row 3 (not Row 1 which has 4 heroes)
             Assert.True(result.BestIndex == 2 || result.BestIndex == 3);
             Assert.Equal(3, result.Opponents[result.BestIndex - 1].HeroCount);
+        }
+
+        [Fact]
+        public void Test11_InspectMay09Screen()
+        {
+            string imgPath = Path.GetFullPath(@"..\..\..\..\..\may09_screen.png");
+            if (!File.Exists(imgPath))
+            {
+                imgPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "may09_screen.png");
+            }
+            if (!File.Exists(imgPath)) return;
+
+            using var mat = CvInvoke.Imread(imgPath, ImreadModes.Color);
+            Assert.NotNull(mat);
+
+            var result = ArenaOpponentService.EvaluateOpponents(mat, strategy: "weakest", layout: "vertical");
+            for (int i = 0; i < result.Opponents.Count; i++)
+            {
+                var opp = result.Opponents[i];
+                Console.WriteLine($"=== OPPONENT {opp.Index} ({opp.Name}) ===");
+                Console.WriteLine($"HeroCount: {opp.HeroCount}, Threat: {opp.ThreatScore:F1}, Brightness: {opp.AverageBrightness:F1}, Contrast: {opp.AverageContrast:F1}");
+                foreach (var slot in opp.Slots)
+                {
+                    Console.WriteLine($"  {slot.Name}: Rect=[{slot.Bounds.X},{slot.Bounds.Y},{slot.Bounds.Width},{slot.Bounds.Height}], Bright={slot.MeanBrightness:F1}, Std={slot.StdDev:F1}, IsEmpty={slot.IsEmpty}");
+                }
+            }
+            Console.WriteLine($"BestIndex: {result.BestIndex}, Reason: {result.Reason}");
+            Assert.Equal(4, result.Opponents[0].HeroCount);
+            Assert.Equal(2, result.Opponents[1].HeroCount);
+            Assert.Equal(4, result.Opponents[2].HeroCount);
+            Assert.Equal(2, result.BestIndex);
+            Assert.Contains("Fodder/Derank", result.Reason);
         }
     }
 }

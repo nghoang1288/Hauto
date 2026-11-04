@@ -219,6 +219,17 @@ namespace Hauto.Model
             }
         }
 
+        private List<string> _SelectedDevices = new();
+        public List<string> SelectedDevices
+        {
+            get => _SelectedDevices;
+            set
+            {
+                _SelectedDevices = value ?? new List<string>();
+                OnPropertyChanged();
+            }
+        }
+
         private bool _AutoRecoverOnCrash = false;
         public bool AutoRecoverOnCrash
         {

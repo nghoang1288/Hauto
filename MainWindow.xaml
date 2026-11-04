@@ -504,44 +504,14 @@
 
                                 <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDarkBrush}" Margin="2,2,4,2"/>
 
-                                <Button Content="🔄  Scan"
-                                        Command="{Binding ScanDevices_CMD}"
-                                        Height="28"
-                                        Padding="7,0"
-                                        Margin="0,2,4,2"
-                                        ToolTip="Quét lại toàn bộ các máy giả lập và ADB"/>
-
-                                <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDarkBrush}" Margin="2,2,4,2"/>
-
-                                <Button Content="🔤  A-Z"
-                                        Command="{Binding SortByName_CMD}"
+                                <Button Content="📐  Xếp MuMu"
+                                        Command="{Binding AutoArrangeMuMu_CMD}"
                                         Height="28"
                                         Padding="6,0"
                                         Margin="0,2,4,2"
-                                        ToolTip="Sắp xếp thiết bị tự nhiên theo tên A-Z (1, 2, 10...)"/>
-
-                                <Button Content="⚡  Trạng thái"
-                                        Command="{Binding SortByStatus_CMD}"
-                                        Height="28"
-                                        Padding="6,0"
-                                        Margin="0,2,4,2"
-                                        ToolTip="Sắp xếp theo trạng thái (máy đang bật lên trên, máy chưa bật ở dưới)"/>
+                                        ToolTip="Tự động xếp cửa sổ MuMu: 2 máy/hàng nếu có 2 máy, 3 máy/hàng nếu >= 3 máy, 1 máy/hàng nếu remote từ điện thoại"/>
 
                                 <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDarkBrush}" Margin="2,2,4,2"/>
-
-                                <Button Content="📁  Đặt nhóm"
-                                        Command="{Binding SetGroupCustom_CMD}"
-                                        Height="28"
-                                        Padding="7,0"
-                                        Margin="0,2,4,2"
-                                        ToolTip="Đặt nhóm cho các thiết bị được tick chọn"/>
-
-                                <Button Content="📤  Bỏ nhóm"
-                                        Command="{Binding RemoveFromGroup_CMD}"
-                                        Height="28"
-                                        Padding="7,0"
-                                        Margin="0,2,5,2"
-                                        ToolTip="Đưa các thiết bị được chọn về nhóm Mặc định"/>
 
                                 <TextBlock Text="Gom nhóm:"
                                            VerticalAlignment="Center"
@@ -913,6 +883,10 @@
                                                   CommandParameter="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}, Path=PlacementTarget.SelectedItem}"/>
                                     </MenuItem>
 
+                                    <Separator Background="{DynamicResource BorderDarkBrush}"/>
+
+                                    <MenuItem Header="📐  Tự động sắp xếp MuMu"
+                                              Command="{Binding AutoArrangeMuMu_CMD}"/>
                                     <Separator Background="{DynamicResource BorderDarkBrush}"/>
 
                                     <MenuItem Header="🚀  Bật / Mở giả lập"

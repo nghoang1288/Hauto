@@ -48,16 +48,16 @@ namespace Hauto.Services
     /// </summary>
     public static class ArenaOpponentService
     {
-        public const double EmptySlotStdThreshold = 35.0;
-        public const double EmptySlotBrightnessThreshold = 45.0;
+        public const double EmptySlotStdThreshold = 25.0;
+        public const double EmptySlotBrightnessThreshold = 30.0;
 
         public static readonly Point DefaultChallengePoint = new(826, 836);
         public static readonly Point AlternativeChallengePoint = new(826, 836);
 
         // Standard 1600x900 Vertical Layout (3 rows: Top, Middle, Bottom)
-        public static readonly Point Row1TapPoint = new(800, 210);
-        public static readonly Point Row2TapPoint = new(800, 430);
-        public static readonly Point Row3TapPoint = new(800, 650);
+        public static readonly Point Row1TapPoint = new(800, 310);
+        public static readonly Point Row2TapPoint = new(800, 485);
+        public static readonly Point Row3TapPoint = new(800, 665);
 
         // Standard 1600x900 Horizontal Layout (3 columns: Left, Center, Right)
         public static readonly Point Card1TapPoint = new(335, 475);
@@ -155,21 +155,24 @@ namespace Hauto.Services
         {
             var results = new List<ArenaOpponentCardInfo>();
 
-            // 3 opponent rows
+            double scaleX = grayMat.Width / 1600.0;
+            double scaleY = grayMat.Height / 900.0;
+
+            // 3 opponent rows calibrated to standard 1600x900
             var rowConfigs = new[]
             {
-                new { Index = 1, Name = "Top", Y1 = 130, Y2 = 290, Tap = Row1TapPoint, Bounds = new Rectangle(200, 110, 1300, 200) },
-                new { Index = 2, Name = "Middle", Y1 = 350, Y2 = 510, Tap = Row2TapPoint, Bounds = new Rectangle(200, 330, 1300, 200) },
-                new { Index = 3, Name = "Bottom", Y1 = 570, Y2 = 730, Tap = Row3TapPoint, Bounds = new Rectangle(200, 550, 1300, 200) }
+                new { Index = 1, Name = "Top", Y1 = (int)(250 * scaleY), Y2 = (int)(370 * scaleY), Tap = new Point((int)(800 * scaleX), (int)(310 * scaleY)), Bounds = new Rectangle((int)(330 * scaleX), (int)(235 * scaleY), (int)(870 * scaleX), (int)(150 * scaleY)) },
+                new { Index = 2, Name = "Middle", Y1 = (int)(430 * scaleY), Y2 = (int)(550 * scaleY), Tap = new Point((int)(800 * scaleX), (int)(485 * scaleY)), Bounds = new Rectangle((int)(330 * scaleX), (int)(410 * scaleY), (int)(870 * scaleX), (int)(150 * scaleY)) },
+                new { Index = 3, Name = "Bottom", Y1 = (int)(605 * scaleY), Y2 = (int)(725 * scaleY), Tap = new Point((int)(800 * scaleX), (int)(665 * scaleY)), Bounds = new Rectangle((int)(330 * scaleX), (int)(590 * scaleY), (int)(870 * scaleX), (int)(150 * scaleY)) }
             };
 
-            // 4 hero slots horizontally placed inside each row
+            // 4 hero slots horizontally placed inside each row (Hero formation region in Epic Seven)
             var slotRanges = new[]
             {
-                new { Name = "Slot 1", X1 = 400, X2 = 495 },
-                new { Name = "Slot 2", X1 = 500, X2 = 595 },
-                new { Name = "Slot 3", X1 = 600, X2 = 695 },
-                new { Name = "Slot 4", X1 = 700, X2 = 795 }
+                new { Name = "Slot 1", X1 = (int)(730 * scaleX), X2 = (int)(825 * scaleX) },
+                new { Name = "Slot 2", X1 = (int)(830 * scaleX), X2 = (int)(925 * scaleX) },
+                new { Name = "Slot 3", X1 = (int)(930 * scaleX), X2 = (int)(1025 * scaleX) },
+                new { Name = "Slot 4", X1 = (int)(1030 * scaleX), X2 = (int)(1125 * scaleX) }
             };
 
             foreach (var cfg in rowConfigs)

@@ -931,7 +931,7 @@ namespace Hauto.Services
                 var evalResult = ArenaOpponentService.EvaluateOpponents(screenMat, strategy, layout, customChallengeTap);
                 var picked = evalResult.Opponents[evalResult.BestIndex - 1];
 
-                AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Picked Opponent {evalResult.BestIndex} ({picked.Name}, Heroes: {picked.HeroCount}, Threat: {picked.ThreatScore:F1}) -> Challenge");
+                AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Opponents: Top({evalResult.Opponents[0].HeroCount}H, {evalResult.Opponents[0].ThreatScore:F0}), Mid({evalResult.Opponents[1].HeroCount}H, {evalResult.Opponents[1].ThreatScore:F0}), Bot({evalResult.Opponents[2].HeroCount}H, {evalResult.Opponents[2].ThreatScore:F0}) -> Picked Opponent {evalResult.BestIndex} ({picked.Name}, Heroes: {picked.HeroCount}, Threat: {picked.ThreatScore:F1}) -> Challenge");
 
                 // 1. Tap selected card
                 var cardTap = ApplyHumanJitter(evalResult.TapPoint, command, defaultJitter: 4);

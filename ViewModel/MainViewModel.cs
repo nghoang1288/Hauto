@@ -275,6 +275,10 @@ namespace Hauto.ViewModel
             {
                 NotifyKpiChanged();
             }
+            else if (e.PropertyName == nameof(ProfileDetail.IsSelected))
+            {
+                SyncSelectedDevicesToSettings();
+            }
         }
 
         public int TotalCount => Profiles?.Count ?? 0;
@@ -462,6 +466,7 @@ namespace Hauto.ViewModel
 
         public ICommand SortByName_CMD { get; private set; } = null!;
         public ICommand SortByStatus_CMD { get; private set; } = null!;
+        public ICommand AutoArrangeMuMu_CMD { get; private set; } = null!;
         public ICommand SetGroupPreset_CMD { get; private set; } = null!;
         public ICommand SetGroupCustom_CMD { get; private set; } = null!;
         public ICommand RemoveFromGroup_CMD { get; private set; } = null!;
@@ -1476,6 +1481,16 @@ namespace Hauto.ViewModel
                             }
                         }
 
+                        if (SettingData?.SelectedDevices != null && SettingData.SelectedDevices.Count > 0)
+                        {
+                            var selSet = new HashSet<string>(SettingData.SelectedDevices, StringComparer.OrdinalIgnoreCase);
+                            if ((!string.IsNullOrEmpty(updated.Name) && selSet.Contains(updated.Name)) ||
+                                (!string.IsNullOrEmpty(updated.Serial) && selSet.Contains(updated.Serial)))
+                            {
+                                updated.IsSelected = true;
+                            }
+                        }
+
                         Profiles.Add(updated);
                         matchedExisting.Add(updated);
 
@@ -1848,6 +1863,7 @@ namespace Hauto.ViewModel
 
             SortByName_CMD = new RelayCommand<object>(_ => Profiles.Count > 0, _ => SortByName());
             SortByStatus_CMD = new RelayCommand<object>(_ => Profiles.Count > 0, _ => SortByStatus());
+            AutoArrangeMuMu_CMD = new RelayCommand<object>(_ => true, _ => AutoArrangeMuMu());
             SetGroupPreset_CMD = new RelayCommand<object>(p => p != null, p => SetGroupPreset(p));
             SetGroupCustom_CMD = new RelayCommand<object>(_ => Profiles.Count > 0, p => SetGroupCustom(p));
             RemoveFromGroup_CMD = new RelayCommand<object>(_ => true, param => ApplyGroupToTargets("Mặc định", param));
@@ -1917,6 +1933,11 @@ namespace Hauto.ViewModel
             }
 
             ApplySortInternal();
+        }
+
+        public void AutoArrangeMuMu()
+        {
+            MuMuArrangeService.ArrangeActiveMuMuWindows();
         }
 
         private void ApplySortInternal()
@@ -2145,6 +2166,35 @@ namespace Hauto.ViewModel
                     {
                         profile.GroupName = "Mặc định";
                     }
+                }
+            }
+        }
+
+        public void SyncSelectedDevicesToSettings()
+        {
+            if (Profiles == null || SettingData == null) return;
+            var selected = new List<string>();
+            foreach (var p in Profiles)
+            {
+                if (p.IsSelected)
+                {
+                    if (!string.IsNullOrWhiteSpace(p.Name)) selected.Add(p.Name);
+                    else if (!string.IsNullOrWhiteSpace(p.Serial)) selected.Add(p.Serial);
+                }
+            }
+            SettingData.SelectedDevices = selected.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public void RestoreSelectedDevices()
+        {
+            if (SettingData?.SelectedDevices == null || SettingData.SelectedDevices.Count == 0 || Profiles == null) return;
+            var selSet = new HashSet<string>(SettingData.SelectedDevices, StringComparer.OrdinalIgnoreCase);
+            foreach (var profile in Profiles)
+            {
+                if ((!string.IsNullOrEmpty(profile.Name) && selSet.Contains(profile.Name)) ||
+                    (!string.IsNullOrEmpty(profile.Serial) && selSet.Contains(profile.Serial)))
+                {
+                    profile.IsSelected = true;
                 }
             }
         }
@@ -3161,14 +3211,11 @@ namespace Hauto.ViewModel
             {
 
                 if (_subWindow != null && _subWindow.IsLoaded)
-
                 {
-
                     _subWindow.SaveStudioBounds();
-
                 }
 
-
+                SyncSelectedDevicesToSettings();
 
                 SettingsService.SaveData(SettingData);
 
