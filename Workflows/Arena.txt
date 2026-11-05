@@ -1,23 +1,47 @@
 loop:
     scan:
+        # 1. Nếu bị hiện popup cảnh báo mất điểm (Victory Point Suspension) -> Bấm Cancel thoát ra và bấm nút Refresh đổi đối thủ
+        if exists("cancel", region=auto, percent=0.75):
+            status("Arena: Bị kẹt popup cảnh báo đánh lại -> Bấm Cancel và đổi đối thủ...")
+            tap(wait=1)
+            tap(1114, 142, wait=1)
+            set_var("arena_lost", 1)
+
+        # 2. Nếu nút ở dưới là Retry (đối thủ đã từng thua trước đó) -> Không đánh lại, bấm nút Refresh đổi đối thủ
+        if exists("arenaretry", region=auto, percent=0.75):
+            status("Arena: Đối thủ cũ (nút Retry) -> Bấm đổi đối thủ...")
+            tap(1114, 142, wait=1)
+            set_var("arena_lost", 1)
+
+        # 3. Sảnh Arena bình thường (nút Challenge)
         if exists("challenge", region=auto):
             arena_pick_opponent(strategy="weakest", challenge_tap=(826, 836), refresh_tap=(1114, 142), refresh_if_lost=true, wait=2)
             tap()
+
+        # 4. Màn hình chuẩn bị trận
         if exists("Start", region=auto):
             tap(wait=3)
             if exists("purchaseflag", region=auto):
                 stop("Hết cờ Arena, dừng auto!")  
             until_click("VS", tap=(1405, 43), wait=2, timeout=30)         
-        if exists("confirm", region=auto):
-            tap()                       
+
+        # 5. Xác nhận các popup (làm mới đối thủ, thông báo...)
+        if exists("confirm", region=auto, percent=0.75):
+            tap(wait=1)                       
+
+        # 6. Màn hình kết thúc trận thua (Tap to retry) -> Thoát ra sảnh và đánh dấu cần làm mới đối thủ
         if exists("taptoretry", region=full, percent=0.7):
             status("Arena: Thua trận! Đánh dấu làm mới đối thủ và thoát ra sảnh...")
             set_var("arena_lost", 1)
             click("taptoclose", region=full, percent=0.7, miss_tap=(800, 800), wait=2)
+
+        # 7. Màn hình kết thúc trận thắng (Tap to close)
         if exists("taptoclose", region=full, percent=0.7):
             tap(wait=1) 
         if exists("taptoclose2", region=full, percent=0.7):
             tap(wait=1) 
+
+        # 8. Màn hình chọn đội / sẵn sàng
         if exists("ready", region=auto):
             tap(wait=1) 
         if exists("selectteam", region=auto):

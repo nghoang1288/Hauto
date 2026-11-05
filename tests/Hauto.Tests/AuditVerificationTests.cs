@@ -1253,5 +1253,31 @@ inc(""bm"")
             Assert.True(context.ArenaNeedRefresh);
             Assert.Equal(1, context.GetVariable("arena_lost"));
         }
+
+        [Fact]
+        public async Task Test46_VictoryPointSuspension_CancelPopup_TriggersDefeatAndRefresh()
+        {
+            var profile = new ProfileDetail { Name = "CancelPopupTestProfile", Status = "Idle" };
+            var context = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "Arena");
+
+            using var template = ImageMatchingService.Instance.GetTemplateMat("cancel", "Arena");
+            Assert.NotNull(template);
+
+            using var screen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screen.SetTo(new MCvScalar(30, 30, 30));
+            using var roi = new Mat(screen, new Rectangle(200, 200, template.Width, template.Height));
+            template.CopyTo(roi);
+
+            context.CurrentScreenMat = screen.Clone();
+
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("if exists(\"cancel\", region=auto, percent=0.75):\n    status(\"Suspension\")");
+            var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            await (Task)engineMethod.Invoke(null, new object[] { script.Steps, context, (Func<PauseTokenSource, CancellationToken, Task<bool>>)((s, t) => Task.FromResult(true)) })!;
+
+            Assert.True(context.ArenaNeedRefresh);
+            Assert.Equal(1, context.GetVariable("arena_lost"));
+            Assert.Equal("Suspension", profile.Status);
+        }
     }
 }

@@ -1044,6 +1044,64 @@ namespace Hauto.Services
                     var challengeTap = ApplyHumanJitter(evalResult.ChallengePoint, command, defaultJitter: 4);
                     context.Profile.Status = $"Arena: Tap Challenge {challengeTap.X},{challengeTap.Y}";
                     await PerformHumanClickAsync(context, challengeTap, command);
+
+                    // Sau khi tap Challenge/Retry, nếu trong vòng 1-2 giây xuất hiện popup cancel (Victory Point Suspension)
+                    // tự động click cancel để thoát popup, sau đó kích hoạt flow refresh đối thủ
+                    if (context.CurrentScreenMat == null)
+                    {
+                        await Task.Delay(1000, context.CancellationToken);
+                    }
+
+                    using (var checkMat = context.CurrentScreenMat != null
+                        ? context.CurrentScreenMat.Clone()
+                        : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken))
+                    {
+                        if (checkMat != null && !checkMat.IsEmpty)
+                        {
+                            var cancelOutcome = ImageMatchingService.Instance.MatchLocation(checkMat, "cancel", WorkflowSearchRegion.Auto, false, 0.75, context.WorkflowName, context.Profile.Name);
+                            if (cancelOutcome.Status == ImageMatchStatus.Found)
+                            {
+                                AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Phát hiện popup cancel (Victory Point Suspension) sau khi tap Challenge -> Tự động click Cancel và kích hoạt Refresh đối thủ.");
+                                context.ArenaNeedRefresh = true;
+                                context.SetVariable("arena_lost", 1);
+
+                                var cancelTap = ApplyHumanJitter(cancelOutcome.Location, command, defaultJitter: 4);
+                                await PerformHumanClickAsync(context, cancelTap, command);
+                                await Task.Delay(1000, context.CancellationToken);
+
+                                Point refreshTap = TryGetPointKeyword(command, "refresh_tap", out var customRefreshPoint)
+                                    ? customRefreshPoint
+                                    : ArenaOpponentService.GetScaledRefreshPoint(checkMat.Width, checkMat.Height);
+
+                                AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Tiến hành làm mới (Refresh) danh sách đối thủ tại ({refreshTap.X}, {refreshTap.Y}).");
+                                context.Profile.Status = "Arena: Làm mới danh sách đối thủ...";
+
+                                var jitteredRefresh = ApplyHumanJitter(refreshTap, command, defaultJitter: 4);
+                                await PerformHumanClickAsync(context, jitteredRefresh, command);
+                                await Task.Delay(1000, context.CancellationToken);
+
+                                using (var confirmMat = context.CurrentScreenMat != null
+                                    ? context.CurrentScreenMat.Clone()
+                                    : await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken))
+                                {
+                                    if (confirmMat != null && !confirmMat.IsEmpty)
+                                    {
+                                        var confirmOutcome = ImageMatchingService.Instance.MatchLocation(confirmMat, "confirm", WorkflowSearchRegion.Auto, false, 0.75, context.WorkflowName, context.Profile.Name);
+                                        if (confirmOutcome.Status == ImageMatchStatus.Found)
+                                        {
+                                            AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Phát hiện popup xác nhận làm mới -> Nhấn Xác nhận tại ({confirmOutcome.Location.X}, {confirmOutcome.Location.Y}).");
+                                            var confirmTap = ApplyHumanJitter(confirmOutcome.Location, command, defaultJitter: 4);
+                                            await PerformHumanClickAsync(context, confirmTap, command);
+                                            await Task.Delay(1200, context.CancellationToken);
+                                        }
+                                    }
+                                }
+
+                                context.ArenaNeedRefresh = false;
+                                context.SetVariable("arena_lost", 0);
+                            }
+                        }
+                    }
                 }
 
                 context.InvalidateScreen();
@@ -1275,6 +1333,12 @@ namespace Hauto.Services
                         context.ArenaNeedRefresh = true;
                         context.SetVariable("arena_lost", 1);
                         AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Phát hiện màn hình kết thúc thua ({imageName}) -> Đã đánh dấu ArenaNeedRefresh = true.");
+                    }
+                    else if (imageName.Equals("cancel", StringComparison.OrdinalIgnoreCase))
+                    {
+                        context.ArenaNeedRefresh = true;
+                        context.SetVariable("arena_lost", 1);
+                        AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Phát hiện popup cancel (Victory Point Suspension) -> Tự động bật cờ ArenaNeedRefresh.");
                     }
 
                     context.Profile.Status = $"Found {imageName} ({outcome.Location.X},{outcome.Location.Y})";
