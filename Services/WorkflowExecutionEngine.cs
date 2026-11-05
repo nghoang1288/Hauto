@@ -976,13 +976,22 @@ namespace Hauto.Services
                 }
 
                 bool refreshIfLost = GetBooleanKeyword(command, "refresh_if_lost", true);
-                if (refreshIfLost && (context.ArenaNeedRefresh || context.GetVariable("arena_lost") > 0))
-                {
-                    Point refreshTap = TryGetPointKeyword(command, "refresh_tap", out var customRefresh)
-                        ? customRefresh
-                        : ArenaOpponentService.GetScaledRefreshPoint(screenMat.Width, screenMat.Height);
+                Point refreshTap = TryGetPointKeyword(command, "refresh_tap", out var customRefresh)
+                    ? customRefresh
+                    : ArenaOpponentService.GetScaledRefreshPoint(screenMat.Width, screenMat.Height);
 
-                    AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Phát hiện thua trận trước đó -> Tiến hành làm mới (Refresh) danh sách đối thủ tại ({refreshTap.X}, {refreshTap.Y}).");
+                bool hasRetryButton = false;
+                var retryOutcome = ImageMatchingService.Instance.MatchLocation(screenMat, "arenaretry", WorkflowSearchRegion.Auto, false, 0.75, context.WorkflowName, context.Profile.Name);
+                if (retryOutcome.Status == ImageMatchStatus.Found)
+                {
+                    hasRetryButton = true;
+                    context.ArenaNeedRefresh = true;
+                    context.SetVariable("arena_lost", 1);
+                }
+
+                if (refreshIfLost && (context.ArenaNeedRefresh || context.GetVariable("arena_lost") > 0 || hasRetryButton))
+                {
+                    AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Phát hiện thua trận trước đó (cờ thua={context.ArenaNeedRefresh} hoặc nút Retry={hasRetryButton}) -> Tiến hành làm mới (Refresh) danh sách đối thủ tại ({refreshTap.X}, {refreshTap.Y}).");
                     context.Profile.Status = "Arena: Làm mới danh sách đối thủ...";
 
                     var jitteredRefresh = ApplyHumanJitter(refreshTap, command, defaultJitter: 4);
@@ -994,7 +1003,7 @@ namespace Hauto.Services
                     {
                         if (confirmMat != null && !confirmMat.IsEmpty)
                         {
-                            var confirmOutcome = ImageMatchingService.Instance.MatchLocation(confirmMat, "confirm", WorkflowSearchRegion.Auto, false, 0.8, context.WorkflowName, context.Profile.Name);
+                            var confirmOutcome = ImageMatchingService.Instance.MatchLocation(confirmMat, "confirm", WorkflowSearchRegion.Auto, false, 0.75, context.WorkflowName, context.Profile.Name);
                             if (confirmOutcome.Status == ImageMatchStatus.Found)
                             {
                                 AppLogger.LogInfo($"[Arena] [{context.Profile.Name}] Phát hiện popup xác nhận làm mới -> Nhấn Xác nhận tại ({confirmOutcome.Location.X}, {confirmOutcome.Location.Y}).");
@@ -1034,6 +1043,37 @@ namespace Hauto.Services
                 // 2. Wait for selection highlight
                 await Task.Delay(TimeSpan.FromSeconds(Math.Max(0.1, selectWait)), context.CancellationToken);
 
+                // 2.1 Kiểm tra: Nếu sau khi chọn thẻ đối thủ, nút ở dưới lại là "Retry" (nghĩa là đã từng thua đối thủ này)
+                if (refreshIfLost && context.CurrentScreenMat == null)
+                {
+                    using var cardCheckMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                    if (cardCheckMat != null && !cardCheckMat.IsEmpty)
+                    {
+                        var cardRetry = ImageMatchingService.Instance.MatchLocation(cardCheckMat, "arenaretry", WorkflowSearchRegion.Auto, false, 0.75, context.WorkflowName, context.Profile.Name);
+                        if (cardRetry.Status == ImageMatchStatus.Found)
+                        {
+                            AppLogger.LogWarn($"[Arena] [{context.Profile.Name}] Thẻ đối thủ vừa chọn ({picked.Name}) có nút Retry (đã thua trước đó) -> Hủy Challenge, tiến hành làm mới đối thủ ngay!");
+                            context.Profile.Status = "Arena: Đối thủ cũ đã thua -> Làm mới đối thủ...";
+                            var jitteredRefresh = ApplyHumanJitter(refreshTap, command, defaultJitter: 4);
+                            await PerformHumanClickAsync(context, jitteredRefresh, command);
+                            await Task.Delay(1000, context.CancellationToken);
+                            using var confirmMat = await ScreenCaptureService.CaptureScreenMatAsync(context.Profile, context.CancellationToken);
+                            if (confirmMat != null && !confirmMat.IsEmpty)
+                            {
+                                var confirmOutcome = ImageMatchingService.Instance.MatchLocation(confirmMat, "confirm", WorkflowSearchRegion.Auto, false, 0.75, context.WorkflowName, context.Profile.Name);
+                                if (confirmOutcome.Status == ImageMatchStatus.Found)
+                                {
+                                    await PerformHumanClickAsync(context, confirmOutcome.Location, command);
+                                    await Task.Delay(1200, context.CancellationToken);
+                                }
+                            }
+                            context.ArenaNeedRefresh = false;
+                            context.SetVariable("arena_lost", 0);
+                            return true;
+                        }
+                    }
+                }
+
                 // 3. Tap Challenge button
                 if (autoChallenge && evalResult.ChallengePoint != Point.Empty)
                 {
@@ -1065,7 +1105,7 @@ namespace Hauto.Services
                                 await PerformHumanClickAsync(context, cancelTap, command);
                                 await Task.Delay(1000, context.CancellationToken);
 
-                                Point refreshTap = TryGetPointKeyword(command, "refresh_tap", out var customRefreshPoint)
+                                refreshTap = TryGetPointKeyword(command, "refresh_tap", out var customRefreshPoint)
                                     ? customRefreshPoint
                                     : ArenaOpponentService.GetScaledRefreshPoint(checkMat.Width, checkMat.Height);
 

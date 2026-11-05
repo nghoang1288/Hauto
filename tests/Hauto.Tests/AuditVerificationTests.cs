@@ -1299,5 +1299,31 @@ inc(""bm"")
             Assert.Equal("Starting Arena Auto Pick...", profile.Status);
             Assert.DoesNotContain("Not found", profile.Status);
         }
+
+        [Fact]
+        public async Task Test48_ArenaRetry_ConditionMatch_TriggersRefreshFlag()
+        {
+            var profile = new ProfileDetail { Name = "ArenaRetryTestProfile", Status = "Idle" };
+            var context = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "Arena");
+
+            using var template = ImageMatchingService.Instance.GetTemplateMat("arenaretry", "Arena");
+            Assert.NotNull(template);
+
+            using var screen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screen.SetTo(new MCvScalar(30, 30, 30));
+            // Stamp arenaretry button at bottom center (730, 785)
+            using var roi = new Mat(screen, new Rectangle(730, 785, template.Width, template.Height));
+            template.CopyTo(roi);
+
+            context.CurrentScreenMat = screen.Clone();
+
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("if exists(\"arenaretry\", region=auto, percent=0.75):\n    status(\"RetryDetected\")\n    set_var(\"arena_lost\", 1)");
+            var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            await (Task)engineMethod.Invoke(null, new object[] { script.Steps, context, (Func<PauseTokenSource, CancellationToken, Task<bool>>)((s, t) => Task.FromResult(true)) })!;
+
+            Assert.Equal("RetryDetected", profile.Status);
+            Assert.Equal(1, context.GetVariable("arena_lost"));
+        }
     }
 }
