@@ -1158,5 +1158,100 @@ inc(""bm"")
             Assert.False(result);
             Assert.Contains("Không tìm thấy sảnh Arena", profile.Status);
         }
+
+        [Fact]
+        public void Test43_ArenaOpponentService_GetScaledRefreshPoint_CalculatesCorrectly()
+        {
+            var p1600 = ArenaOpponentService.GetScaledRefreshPoint(1600, 900);
+            Assert.Equal(new Point(1114, 142), p1600);
+
+            var p1280 = ArenaOpponentService.GetScaledRefreshPoint(1280, 720);
+            Assert.Equal(new Point(891, 114), p1280);
+
+            var p1920 = ArenaOpponentService.GetScaledRefreshPoint(1920, 1080);
+            Assert.Equal(new Point(1337, 170), p1920);
+        }
+
+        [Fact]
+        public async Task Test44_DefeatScreen_AutoSets_ArenaNeedRefresh_And_ArenaLostVariable()
+        {
+            var profile = new ProfileDetail { Name = "DefeatTestProfile", Status = "Idle" };
+            var context = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "Arena");
+            
+            using var template = ImageMatchingService.Instance.GetTemplateMat("taptoretry", "Arena")
+                ?? ImageMatchingService.Instance.GetTemplateMat("taptoretry", "Skip");
+            Assert.NotNull(template);
+
+            using var screen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screen.SetTo(new MCvScalar(30, 30, 30));
+            using var roi = new Mat(screen, new Rectangle(200, 200, template.Width, template.Height));
+            template.CopyTo(roi);
+
+            context.CurrentScreenMat = screen.Clone();
+
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("if exists(\"taptoretry\", region=full, percent=0.7):\n    status(\"Thua\")");
+            var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            await (Task)engineMethod.Invoke(null, new object[] { script.Steps, context, (Func<PauseTokenSource, CancellationToken, Task<bool>>)((s, t) => Task.FromResult(true)) })!;
+
+            Assert.True(context.ArenaNeedRefresh);
+            Assert.Equal(1, context.GetVariable("arena_lost"));
+            Assert.Equal("Thua", profile.Status);
+        }
+
+        [Fact]
+        public async Task Test45_ArenaRefreshCommand_And_RefreshIfLost_Flag_Verification()
+        {
+            var profile = new ProfileDetail { Name = "RefreshTestProfile", Status = "Idle" };
+            var context = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "Arena");
+            var parser = new PythonLikeWorkflowParser();
+
+            // Part 1: Verify arena_refresh command execution & flag reset
+            context.ArenaNeedRefresh = true;
+            context.SetVariable("arena_lost", 1);
+
+            var refreshScript = parser.Parse("arena_refresh(refresh_tap=(1114, 142), human_delay=False, wait=0)");
+            var refreshCmd = ((WorkflowCommandStep)refreshScript.Steps[0]).Command;
+
+            var executeRefreshMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteArenaRefreshCommandAsync",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+
+            bool refreshResult = await (Task<bool>)executeRefreshMethod.Invoke(null, new object[] { refreshCmd, context })!;
+            Assert.True(refreshResult);
+            Assert.False(context.ArenaNeedRefresh);
+            Assert.Equal(0, context.GetVariable("arena_lost"));
+
+            // Part 2: Verify arena_pick_opponent with refresh_if_lost=true resets lost flags
+            using var lobbyMat = new Mat(900, 1600, DepthType.Cv8U, 3);
+            lobbyMat.SetTo(new MCvScalar(50, 50, 50));
+            CvInvoke.Rectangle(lobbyMat, new Rectangle(600, 200, 400, 300), new MCvScalar(180, 180, 180), -1);
+            Assert.True(ArenaOpponentService.IsArenaLobby(lobbyMat));
+
+            context.ArenaNeedRefresh = true;
+            context.SetVariable("arena_lost", 1);
+            context.CurrentScreenMat = lobbyMat.Clone();
+
+            var pickWithRefreshScript = parser.Parse("arena_pick_opponent(refresh_if_lost=true, human_delay=False, timeout=0.5)");
+            var pickCmdWithRefresh = ((WorkflowCommandStep)pickWithRefreshScript.Steps[0]).Command;
+
+            var executePickMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteArenaPickOpponentCommandAsync",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+
+            await (Task<bool>)executePickMethod.Invoke(null, new object[] { pickCmdWithRefresh, context })!;
+            Assert.False(context.ArenaNeedRefresh);
+            Assert.Equal(0, context.GetVariable("arena_lost"));
+
+            // Part 3: Verify arena_pick_opponent with refresh_if_lost=false leaves lost flags intact
+            context.ArenaNeedRefresh = true;
+            context.SetVariable("arena_lost", 1);
+            context.CurrentScreenMat = lobbyMat.Clone();
+
+            var pickNoRefreshScript = parser.Parse("arena_pick_opponent(refresh_if_lost=false, human_delay=False, timeout=0.5, wait=0)");
+            var pickCmdNoRefresh = ((WorkflowCommandStep)pickNoRefreshScript.Steps[0]).Command;
+
+            await (Task<bool>)executePickMethod.Invoke(null, new object[] { pickCmdNoRefresh, context })!;
+            Assert.True(context.ArenaNeedRefresh);
+            Assert.Equal(1, context.GetVariable("arena_lost"));
+        }
     }
 }

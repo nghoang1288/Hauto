@@ -53,6 +53,16 @@ namespace Hauto.Services
 
         public static readonly Point DefaultChallengePoint = new(826, 836);
         public static readonly Point AlternativeChallengePoint = new(826, 836);
+        public static readonly Point DefaultRefreshPoint = new(1114, 142);
+
+        public static Point GetScaledRefreshPoint(int screenWidth, int screenHeight)
+        {
+            double scaleX = screenWidth / 1600.0;
+            double scaleY = screenHeight / 900.0;
+            int rx = (int)Math.Round(DefaultRefreshPoint.X * scaleX);
+            int ry = (int)Math.Round(DefaultRefreshPoint.Y * scaleY);
+            return new Point(rx, ry);
+        }
 
         // Standard 1600x900 Vertical Layout (3 rows: Top, Middle, Bottom)
         public static readonly Point Row1TapPoint = new(800, 310);

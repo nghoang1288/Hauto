@@ -69,6 +69,7 @@ namespace Hauto.Workflow
         public string? StopReason { get; set; }
         public bool HasCustomStatus { get; set; }
         public string? LastStatusTemplate { get; set; }
+        public bool ArenaNeedRefresh { get; set; }
 
         public void InvalidateScreen()
         {

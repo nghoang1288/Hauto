@@ -1,7 +1,25 @@
 loop:
-    status("Starting Arena...")
-    until_click("arenaenemy", region=(366, 77, 1184, 190), miss_tap=(642, 605), miss_wait=1, wait=2, timeout=30)
-    tap(985, 618, wait=2)
-    tap(1077, 683, wait=1)
-    wait(10)
-    until_click("arenaconfirm", region=auto, wait=2, timeout=30)
+    scan:
+        if exists("challenge", region=auto):
+            arena_pick_opponent(strategy="weakest", challenge_tap=(826, 836), refresh_tap=(1114, 142), refresh_if_lost=true, wait=2)
+            tap()
+        if exists("Start", region=auto):
+            tap(wait=3)
+            if exists("purchaseflag", region=auto):
+                stop("Hết cờ Arena, dừng auto!")  
+            until_click("VS", tap=(1405, 43), wait=2, timeout=30)         
+        if exists("confirm", region=auto):
+            tap()                       
+        if exists("taptoretry", region=full, percent=0.7):
+            status("Arena: Thua trận! Đánh dấu làm mới đối thủ và thoát ra sảnh...")
+            set_var("arena_lost", 1)
+            click("taptoclose", region=full, percent=0.7, miss_tap=(800, 800), wait=2)
+        if exists("taptoclose", region=full, percent=0.7):
+            tap(wait=1) 
+        if exists("taptoclose2", region=full, percent=0.7):
+            tap(wait=1) 
+        if exists("ready", region=auto):
+            tap(wait=1) 
+        if exists("selectteam", region=auto):
+            tap(wait=1)            
+    wait(1)
