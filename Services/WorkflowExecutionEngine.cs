@@ -364,10 +364,6 @@ namespace Hauto.Services
                     }
                     if (outcome.Status != ImageMatchStatus.Found)
                     {
-                        if (!context.HasCustomStatus && !context.IsScanning)
-                        {
-                            context.Profile.Status = $"Not found {imageName}";
-                        }
                         return false;
                     }
                     var location = outcome.Location;
@@ -1345,7 +1341,6 @@ namespace Hauto.Services
                     return (ConditionMatchResult.Found, outcome.Location);
                 }
 
-                context.Profile.Status = $"Not found {imageName}";
                 return (ConditionMatchResult.NotFound, Point.Empty);
             }
             catch (Emgu.CV.Util.CvException cvEx)

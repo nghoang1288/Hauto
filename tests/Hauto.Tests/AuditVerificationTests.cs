@@ -1279,5 +1279,25 @@ inc(""bm"")
             Assert.Equal(1, context.GetVariable("arena_lost"));
             Assert.Equal("Suspension", profile.Status);
         }
+
+        [Fact]
+        public async Task Test47_ConditionCheck_NotFound_DoesNotOverwriteStatus()
+        {
+            var profile = new ProfileDetail { Name = "StatusPreserveProfile", Status = "Starting Arena Auto Pick..." };
+            var context = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "Arena");
+
+            using var screen = new Mat(900, 1600, DepthType.Cv8U, 3);
+            screen.SetTo(new MCvScalar(50, 50, 50));
+            context.CurrentScreenMat = screen.Clone();
+
+            var parser = new PythonLikeWorkflowParser();
+            var script = parser.Parse("scan:\n    if exists(\"cancel\", region=auto, percent=0.9):\n        tap()");
+            var engineMethod = typeof(WorkflowExecutionEngine).GetMethod("ExecuteWorkflowStepsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            await (Task)engineMethod.Invoke(null, new object[] { script.Steps, context, (Func<PauseTokenSource, CancellationToken, Task<bool>>)((s, t) => Task.FromResult(true)) })!;
+
+            // Status must NOT be overwritten with "Not found cancel"
+            Assert.Equal("Starting Arena Auto Pick...", profile.Status);
+            Assert.DoesNotContain("Not found", profile.Status);
+        }
     }
 }
