@@ -586,7 +586,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- Device Name (Tên thiết bị) -->
-                                <DataGridTemplateColumn Header="Tên thiết bị" Width="140" MinWidth="120" SortMemberPath="Name">
+                                <DataGridTemplateColumn Header="Tên thiết bị" Width="Auto" SortMemberPath="Name">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Name}"
@@ -594,8 +594,8 @@
                                                        FontSize="12"
                                                        VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       Margin="6,0"
-                                                       ToolTip="{Binding DeviceType, StringFormat='Loại: {0}'}"/>
+                                                       Margin="8,0"
+                                                       ToolTip="{Binding Serial, StringFormat='Serial / IP: {0}'}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -621,13 +621,6 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-
-                                <!-- Serial / Port -->
-                                <DataGridTextColumn Header="Serial / IP"
-                                                    Binding="{Binding Serial}"
-                                                    IsReadOnly="True"
-                                                    Width="140"
-                                                    MinWidth="120"/>
 
                                 <!-- Workflow Column -->
                                 <DataGridTemplateColumn Header="Workflow" Width="85" MinWidth="75">
