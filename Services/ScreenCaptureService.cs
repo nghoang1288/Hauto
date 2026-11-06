@@ -304,13 +304,14 @@ namespace Hauto.Services
             return null;
         }
 
-        private static bool IsAdbDisconnectedException(Exception ex)
+        public static bool IsAdbDisconnectedException(Exception ex)
         {
             if (ex == null) return false;
             if (ex is NullReferenceException || ex is ArgumentNullException) return true;
             string msg = ex.Message;
             return msg.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
                    msg.Contains("offline", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("closed", StringComparison.OrdinalIgnoreCase) ||
                    msg.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase) ||
                    msg.Contains("refused", StringComparison.OrdinalIgnoreCase) ||
                    msg.Contains("closed by the remote host", StringComparison.OrdinalIgnoreCase) ||

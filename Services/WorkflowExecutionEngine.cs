@@ -291,6 +291,47 @@ namespace Hauto.Services
         private static readonly System.Text.RegularExpressions.Regex ValidPackageNameRegex =
             new(@"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+        public static async Task ExecuteAdbActionWithRetryAsync(
+            WorkflowRunContext context,
+            Func<IAdbClient, DeviceData, CancellationToken, Task> action,
+            string actionName = "AdbAction",
+            int maxRetries = 3)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (context.Profile.Client == null || context.Profile.Device == null)
+            {
+                return;
+            }
+
+            for (int attempt = 1; attempt <= maxRetries; attempt++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    await action(context.Profile.Client, context.Profile.Device, context.CancellationToken);
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ScreenCaptureService.IsAdbDisconnectedException(ex) && attempt < maxRetries)
+                {
+                    AppLogger.LogWarn($"[{context.Profile.Name}] {actionName} attempt {attempt} failed ({ex.Message}), attempting auto-reconnect and retry...");
+                    await Task.Delay(150 * attempt, context.CancellationToken);
+                    try
+                    {
+                        await ScreenCaptureService.TryAutoReconnectAsync(context.Profile, context.CancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch { }
+                }
+            }
+        }
+
         private static async Task PerformHumanClickAsync(WorkflowRunContext context, Point point, WorkflowCommand command)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -315,7 +356,7 @@ namespace Hauto.Services
             }
 
             context.CancellationToken.ThrowIfCancellationRequested();
-            await context.Profile.Client.ClickAsync(context.Profile.Device, point, context.CancellationToken);
+            await ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) => client.ClickAsync(dev, point, ct), $"Click({point.X},{point.Y})");
             context.InvalidateScreen();
         }
 
@@ -742,7 +783,7 @@ namespace Hauto.Services
                 {
                     await DelayAsync(TimeSpan.FromMilliseconds(Random.Shared.Next(25, 60)), context.CancellationToken);
                 }
-                await context.Profile.Client.SwipeAsync(context.Profile.Device, x1, y1, x2, y2, speed, context.CancellationToken);
+                await ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) => client.SwipeAsync(dev, x1, y1, x2, y2, speed, ct), $"Swipe(({x1},{y1})->({x2},{y2}))");
                 context.InvalidateScreen();
             }
             if (context.IsScanning)
@@ -782,7 +823,7 @@ namespace Hauto.Services
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                await context.Profile.Client.SendKeyEventAsync(context.Profile.Device, keyCode, context.CancellationToken);
+                await ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) => client.SendKeyEventAsync(dev, keyCode, ct), $"KeyEvent({keyCode})");
                 context.InvalidateScreen();
             }
             if (context.IsScanning)
@@ -807,7 +848,7 @@ namespace Hauto.Services
             if (context.Profile.Client != null && context.Profile.Device != null)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                await context.Profile.Client.SendTextAsync(context.Profile.Device, textToSend, context.CancellationToken);
+                await ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) => client.SendTextAsync(dev, textToSend, ct), $"SendText");
                 context.InvalidateScreen();
             }
             if (context.IsScanning)
@@ -837,9 +878,9 @@ namespace Hauto.Services
                 try
                 {
                     var receiver = new AdvancedSharpAdbClient.ConsoleOutputReceiver();
-                    await context.Profile.Client.ExecuteRemoteCommandAsync($"am force-stop {packageName}", context.Profile.Device, receiver, context.CancellationToken);
+                    await ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) => client.ExecuteRemoteCommandAsync($"am force-stop {packageName}", dev, receiver, ct), $"RestartApp.ForceStop({packageName})");
                     await Task.Delay(1000, context.CancellationToken);
-                    await context.Profile.Client.ExecuteRemoteCommandAsync($"monkey -p {packageName} -c android.intent.category.LAUNCHER 1", context.Profile.Device, receiver, context.CancellationToken);
+                    await ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) => client.ExecuteRemoteCommandAsync($"monkey -p {packageName} -c android.intent.category.LAUNCHER 1", dev, receiver, ct), $"RestartApp.Launch({packageName})");
                 }
                 catch (Exception ex)
                 {

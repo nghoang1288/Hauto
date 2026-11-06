@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using AdvancedSharpAdbClient;
 using Auto_LDPlayer;
 using Emgu.CV;
 using Emgu.CV.CvEnum;
@@ -13,6 +14,7 @@ using Hauto.Model;
 using Hauto.Services;
 using Hauto.ViewModel;
 using Hauto.Workflow;
+using Hautoo.Winapi;
 using Xunit;
 
 namespace Hauto.Tests
@@ -1324,6 +1326,85 @@ inc(""bm"")
 
             Assert.Equal("RetryDetected", profile.Status);
             Assert.Equal(1, context.GetVariable("arena_lost"));
+        }
+
+        [Fact]
+        public void Test49_ScreenCaptureService_IsAdbDisconnectedException_Recognizes_Closed_And_Disconnect_Messages()
+        {
+            // Verify "closed" and socket drop exceptions are recognized as ADB disconnects
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new Exception("An error occurred while reading a response from ADB: closed")));
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new AdvancedSharpAdbClient.Exceptions.AdbException("closed")));
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new Exception("device offline")));
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new Exception("device '127.0.0.1:16672' not found")));
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new Exception("forcibly closed by the remote host")));
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new NullReferenceException()));
+            Assert.True(ScreenCaptureService.IsAdbDisconnectedException(new ArgumentNullException()));
+
+            // Normal unrelated exceptions should not be treated as ADB disconnected
+            Assert.False(ScreenCaptureService.IsAdbDisconnectedException(new InvalidOperationException("Workflow syntax error")));
+            Assert.False(ScreenCaptureService.IsAdbDisconnectedException(new FormatException("Invalid number format")));
+        }
+
+        [Fact]
+        public void Test50_AdbResolver_MuMuPortRange_Resolves_Index9_And_Index10()
+        {
+            var cacheField = typeof(AdbResolver).GetField("_cachedMuMuNames", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var timeField = typeof(AdbResolver).GetField("_lastMuMuCacheTime", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+            var testDict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["idx:9"] = "bo",
+                ["idx:10"] = "Player 10",
+                ["idx:32"] = "Player 32"
+            };
+            cacheField.SetValue(null, testDict);
+            timeField.SetValue(null, DateTime.UtcNow);
+
+            // Port 16672 = 16384 + (9 * 32) -> index 9
+            var nameIdx9 = AdbResolver.TryResolveMuMuPlayerName("127.0.0.1:16672");
+            Assert.Equal("bo", nameIdx9);
+
+            // Port 16704 = 16384 + (10 * 32) -> index 10
+            var nameIdx10 = AdbResolver.TryResolveMuMuPlayerName("127.0.0.1:16704");
+            Assert.Equal("Player 10", nameIdx10);
+
+            // Port 17408 = 16384 + (32 * 32) -> index 32
+            var nameIdx32 = AdbResolver.TryResolveMuMuPlayerName("127.0.0.1:17408");
+            Assert.Equal("Player 32", nameIdx32);
+
+            // Device type detection should recognize ports 16672, 16704, and 17408 as MuMu Player
+            var dev9 = new DeviceData { Serial = "127.0.0.1:16672" };
+            var dev10 = new DeviceData { Serial = "127.0.0.1:16704" };
+            var dev32 = new DeviceData { Serial = "127.0.0.1:17408" };
+            Assert.Equal("MuMu Player", AdbResolver.ClassifyDevice(dev9).DeviceType);
+            Assert.Equal("MuMu Player", AdbResolver.ClassifyDevice(dev10).DeviceType);
+            Assert.Equal("MuMu Player", AdbResolver.ClassifyDevice(dev32).DeviceType);
+        }
+
+        [Fact]
+        public async Task Test51_ExecuteAdbActionWithRetryAsync_RetriesOnDisconnectException()
+        {
+            var profile = new ProfileDetail
+            {
+                Name = "TestRetryProfile",
+                Serial = "127.0.0.1:16672",
+                Client = new AdvancedSharpAdbClient.AdbClient(),
+                Device = new DeviceData { Serial = "127.0.0.1:16672", State = DeviceState.Online }
+            };
+            var context = new WorkflowRunContext(profile, new PauseTokenSource(), CancellationToken.None, "TestWorkflow");
+
+            int callCount = 0;
+            await WorkflowExecutionEngine.ExecuteAdbActionWithRetryAsync(context, (client, dev, ct) =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    throw new Exception("An error occurred while reading a response from ADB: closed");
+                }
+                return Task.CompletedTask;
+            }, "TestClick", maxRetries: 3);
+
+            Assert.Equal(2, callCount);
         }
     }
 }

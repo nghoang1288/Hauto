@@ -230,8 +230,8 @@ namespace Hautoo.Winapi
             if (IsMuMuRunning())
             {
                 excludeSet.Add(7555);
-                for (int p = 16384; p <= 16640; p += 32) excludeSet.Add(p);
-                for (int p = 5554; p <= 5590; p++) excludeSet.Add(p);
+                for (int p = 16384; p <= 17408; p += 32) excludeSet.Add(p);
+                for (int p = 5554; p <= 5650; p++) excludeSet.Add(p);
             }
             var targetPorts = WellKnownEmulatorPorts
                 .Where(p => !excludeSet.Contains(p));
@@ -325,7 +325,7 @@ namespace Hautoo.Winapi
                 }
             }
 
-            if (port >= 16384 && port <= 16700 && (port - 16384) % 32 == 0)
+            if (port >= 16384 && port <= 17408 && (port - 16384) % 32 == 0)
             {
                 int vmIdx = (port - 16384) / 32;
                 if (map.TryGetValue($"idx:{vmIdx}", out var nameByIdx))
@@ -822,7 +822,7 @@ namespace Hautoo.Winapi
                 }
 
                 string type;
-                if (port == 7555 || (port >= 16384 && port <= 16600))
+                if (port == 7555 || (port >= 16384 && port <= 17408))
                 {
                     type = "MuMu Player";
                 }

@@ -969,15 +969,15 @@ namespace Hauto.ViewModel
 
 
 
-            // If MuMu is running, always exclude all MuMu host ports (7555, 16384..16640, and 5554..5590) to prevent duplicate ADB connections and flapping
+            // If MuMu is running, always exclude all MuMu host ports (7555, 16384..17408, and 5554..5650) to prevent duplicate ADB connections and flapping
             if (AdbResolver.IsMuMuRunning())
             {
                 excludePorts.Add(7555);
-                for (int port = 16384; port <= 16640; port += 32)
+                for (int port = 16384; port <= 17408; port += 32)
                 {
                     excludePorts.Add(port);
                 }
-                for (int port = 5554; port <= 5590; port++)
+                for (int port = 5554; port <= 5650; port++)
                 {
                     excludePorts.Add(port);
                 }
